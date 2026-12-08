@@ -208,6 +208,27 @@ window.HANI_STORAGE = (function(){
     return h;
   }
 
+  function handleSupabaseResponse(r){
+    if (r.ok) return r.json();
+    return r.text().then(function(t){
+      if (r.status === 404 || t.indexOf("PGRST205") >= 0){
+        throw new Error("Bảng hani_profiles chưa tồn tại trên Supabase — hãy mở mục 'SQL khởi tạo bảng' bên dưới và bấm Run 1 lần trong SQL Editor.");
+      }
+      if (r.status === 401 || r.status === 403 || t.indexOf("42501") >= 0){
+        throw new Error("Bị từ chối quyền truy cập (HTTP " + r.status + "). Hãy kiểm tra lại RLS policy trong supabase-schema.sql hoặc Publishable Key.");
+      }
+      throw new Error("Supabase HTTP " + r.status + ": " + t.slice(0, 140));
+    });
+  }
+
+  function friendlyCloudError(err){
+    var msg = (err && err.message) ? String(err.message) : "";
+    if (err && (err.name === "TypeError" || /failed to fetch|networkerror|load failed/i.test(msg))){
+      return new Error("Không thể kết nối tới Supabase (kiểm tra mạng, hoặc project Supabase đang bị tạm dừng/Paused trên dashboard).");
+    }
+    return err;
+  }
+
   function pushToCloud(state){
     var cfg = getCloudConfig();
     if (!isCloudConfigured(cfg)){
@@ -227,14 +248,7 @@ window.HANI_STORAGE = (function(){
       headers: headers,
       body: JSON.stringify(payload)
     })
-    .then(function(r){
-      if (!r.ok){
-        return r.text().then(function(t){
-          throw new Error("Supabase HTTP " + r.status + ": " + t.slice(0, 140));
-        });
-      }
-      return r.json();
-    })
+    .then(handleSupabaseResponse)
     .then(function(){
       var t = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
       setStatus("ok", "Đã đồng bộ Cloud (" + t + ")");
@@ -242,7 +256,7 @@ window.HANI_STORAGE = (function(){
     })
     .catch(function(err){
       setStatus("bad", "Lỗi đồng bộ Cloud");
-      throw err;
+      throw friendlyCloudError(err);
     });
   }
 
@@ -257,14 +271,7 @@ window.HANI_STORAGE = (function(){
       method: "GET",
       headers: supabaseHeaders(cfg)
     })
-    .then(function(r){
-      if (!r.ok){
-        return r.text().then(function(t){
-          throw new Error("Supabase HTTP " + r.status + ": " + t.slice(0, 140));
-        });
-      }
-      return r.json();
-    })
+    .then(handleSupabaseResponse)
     .then(function(rows){
       if (!Array.isArray(rows) || !rows.length){
         setStatus("ok", "Cloud chưa có dữ liệu");
@@ -280,7 +287,7 @@ window.HANI_STORAGE = (function(){
     })
     .catch(function(err){
       setStatus("bad", "Lỗi kết nối Cloud");
-      throw err;
+      throw friendlyCloudError(err);
     });
   }
 
