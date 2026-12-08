@@ -190,5 +190,209 @@ window.HANI_DATA = {
       example: "Overview cần nêu xu hướng chính VÀ đối tượng nổi bật nhất.",
       active: true
     }
-  ]
+  ],
+
+  DEFAULT_TEACHER_STYLE: {
+    enabled: true,
+    general: "",
+    task1: "",
+    task2: "",
+    examples: ""
+  },
+
+  /* Distilled from 30 graded essays & teacher comments (Task 1 & Task 2) */
+  COURSE_TEACHER_PRESET: {
+    teacherStyle: {
+      enabled: true,
+      general:
+        "- Chấm thẳng thắn, soi sâu logic từng câu và tính chính xác của dữ liệu/lập luận.\n" +
+        "- Sửa văn phong tự nhiên chuẩn bản xứ: KHÔNG lạm dụng synonyms gượng ép cho từ đã chuẩn (như population, tên category Task 1); ưu tiên dùng referencing (this, that, those, it, they, both, neither, the former, the latter) để tránh lặp.\n" +
+        "- Bắt chặt lỗi Run-on sentence (hai mệnh đề độc lập chỉ tách bằng dấu phẩy hoặc đứng rời không liên từ) và chuỗi câu đơn rời rạc như văn nói — hướng dẫn ghép thành câu nhân-quả, điều kiện hoặc dùng present participle clause (, V-ing) chỉ hệ quả.\n" +
+        "- Chỉ dùng ngôi thứ 3 khách quan (tránh we, you, our), không viết tắt (doesn't), không dùng etc., dấu ba chấm, dấu hai chấm liệt kê trong câu, và dùng dấu chấm thập phân (1.6 thay cho 1,6).",
+      task1:
+        "- Static charts (Bar/Pie/Table): Overview soi 2 chiều — (1) mẫu hình chung giữa các nhóm (dùng 'most... except..., which saw a reverse pattern'), (2) đối tượng cao nhất mỗi nhóm. Chia Body bám sát logic Overview; tuyệt đối không lặp 1 category ở cả 2 Body; báo cáo từ cao xuống thấp; bài nhiều số liệu bắt buộc gộp các số xấp xỉ nhau (around a fifth, roughly 2%).\n" +
+        "- Dynamic charts (Line/Table/Pie): Overview nêu trend mọi đường (xếp riêng nhóm dao động quanh 1 điểm/ổn định thành trend riêng) + cao/thấp nhất. Bỏ qua số liệu giữa nếu đi cùng chiều liên tục (1->2->3 chỉ viết 1->3), chỉ nêu số giữa khi đổi tốc độ/hướng hoặc có giao cắt/đỉnh; không bao giờ thiếu điểm đầu/cuối. Trạng từ tăng/giảm đứng sau động từ. Future charts dùng cấu trúc dự đoán (expected/anticipated/projected/forecasted to...) và không gộp thì quá khứ-tương lai trong 1 mệnh đề.\n" +
+        "- Maps: Có la bàn bắt buộc dùng hướng la bàn (north/south/northeast/westward — không viết hoa); không có la bàn dùng top/bottom/left/right. Tả hệ thống đường/mốc chính trước để người đọc hình dung bản đồ rồi đi tuần tự từng khu vực, gom thay đổi liên quan thành 1 mạch, không suy diễn ngoài hình.\n" +
+        "- Process: Dùng bị động (không viết câu mệnh lệnh); Overview nêu tổng bước, bước đầu, bước chuyển giao giữa (mục tiêu Body 1) và bước cuối; Topic sentence mỗi Body nêu đầu ra của đoạn.\n" +
+        "- Ngôn ngữ số liệu: percentage/proportion/share/number không đứng một mình cụt lủn (dùng '...of [what]' hoặc 'the figure for A'). Dùng chuẩn 'Bộ phận nhỏ + account for / constitute / make up + Tổng lớn'. Dùng 'percentage points' khi nói chênh lệch/tăng giảm %. 'peak' chỉ dùng cho đỉnh ở giữa kỳ; 'rate' là tần suất/tốc độ (không thay %); 'remain' chỉ dùng khi giữ nguyên từ mốc trước.",
+      task2:
+        "- Cấu trúc theo dạng bài:\n" +
+        "  + Agree/Disagree, Outweigh, Pos/Neg: Ưu tiên mô hình Concession 3 Body — đứng nghiêng hẳn về 1 phía (predominantly/mostly agree, far outweigh, overall beneficial/detrimental): Body 1 (Idea 1 ủng hộ), Body 2 (Idea 2 ủng hộ), Body 3 (Concession: 1 idea công nhận nhẹ phía ngược lại). Nếu viết strongly agree 2 Body thì mỗi Body gói chặt đúng 1 idea.\n" +
+        "  + Discuss Both Views + Opinion: 3 Body + Counter-argument — Body 1 (View không phản bác) -> Body 2 (View sẽ phản bác) -> Body 3 (Personal opinion: phản bác trực tiếp View 2, chỉ ra nó thiếu thực tế hoặc xử lý được); số ideas hai bên cân xứng.\n" +
+        "  + 2-Part Questions: Body 1 (2 ideas vế 1) -> Body 2 (2 ideas vế 2; nếu hỏi Pos/Neg thì viết Concession trong Body 2).\n" +
+        "- Cấu trúc bên trong mỗi Idea (Topic Sentence -> Point -> Explanation -> Consequence -> Example):\n" +
+        "  + Body >= 2 ideas phải có Topic Sentence; Body 1 idea thì câu Point làm Topic Sentence.\n" +
+        "  + Câu Point PHẢI nêu thẳng kết luận/tác động/nguyên nhân gốc (Point = Consequence/Reason), KHÔNG nhảy thẳng vào giải thích ở câu đầu.\n" +
+        "  + Explanation giải thích từ gốc theo mạch nhân-quả/điều kiện (vì... nên..., khi... thì...), không nói nửa câu chuyện và không mặc định điều chưa chứng minh.\n" +
+        "  + Mỗi Idea chỉ tập trung 1 khía cạnh duy nhất. Sau 'For example/For instance,' phải là 1 mệnh đề hoàn chỉnh. Conclusion nhắc lại rõ quan điểm và ideas chính, không kết chung chung.",
+      examples:
+        "1. [Task 1 Static - Overview & Grouping] Sai: Tách 2 Body theo watching/playing làm 6 môn lặp lại ở cả 2 đoạn, hoặc viết 'except badminton and golf' mà không nói ngược lại -> Sửa: Overview viết '...except badminton and golf, which saw a reverse pattern'; gom Body theo nhóm của Overview, mỗi môn nêu cả 2 số cạnh nhau.\n" +
+        "2. [Task 1 % & Chủ ngữ] Sai: 'Gymnastics constituted 20%' / 'proportions were highest' / 'decrease by 10%' (từ 54% xuống 44%) -> Sửa: '20% of females watched gymnastics' / 'the proportion of...' hoặc 'the figure for...' / 'a decrease of 10 percentage points'.\n" +
+        "3. [Task 1 Dynamic & Map] Sai: 'remained at 20' (từ 18 lên 20) / 'peaked at 53 in 2020 (năm cuối)' / 'top-right of the map' (có la bàn) -> Sửa: 'slightly edged up to 20' / 'reached the highest point of 53' / tả hệ thống đường chính trước rồi dùng 'in the northeast' (không viết hoa).\n" +
+        "4. [Task 2 Point vs Explanation] Sai: Mở đoạn bằng 'Nowadays, the competitive labour market is a concern...' (nhảy thẳng vào giải thích) hoặc 'The elderly have the right to spend money...' (lạc khỏi lợi/hại) -> Sửa: Câu Point chốt thẳng lý do/lợi/hại ('The primary reason is parents' desire for their children to secure better careers'), rồi Explanation mới giải thích thị trường cạnh tranh.\n" +
+        "5. [Run-on & Nối câu] Sai: 'Watching on screens saves money, people do not have to commute, therefore it is good.' / 'For example: losing belongings, etc.' -> Sửa: Ghép chuỗi nhân-quả bằng liên từ/mệnh đề quan hệ/phân từ hiện tại (', leading to...'), sau 'For example,' dùng mệnh đề hoàn chỉnh, bỏ 'etc.' và câu kết vu vơ."
+    },
+    teacherFeedback: [
+      {
+        title: "Không viết Run-on sentence hay chuỗi câu đơn rời rạc; nối mạch nhân-quả bằng liên từ hoặc , V-ing",
+        criterion: "GRA",
+        priority: "high",
+        taskScope: "both",
+        example: "Hai mệnh đề độc lập không chỉ tách bằng dấu phẩy; không đặt 'therefore' nối 2 vế sau dấu phẩy; dùng ', leading to...' thay 'which' khi chỉ hệ quả cả câu.",
+        active: true
+      },
+      {
+        title: "Phân biệt rõ câu Point (chốt kết luận/lợi-hại/căn nguyên) với Explanation; không nói nửa câu chuyện",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 2",
+        example: "Point = Reason/Benefit/Harm cuối cùng (VD: muốn con có việc tốt), còn thị trường cạnh tranh là phần Explanation giải thích tại sao; không nhảy cóc suy luận.",
+        active: true
+      },
+      {
+        title: "Mỗi Idea chỉ tập trung 1 khía cạnh duy nhất; Body có >= 2 ideas bắt buộc có Topic Sentence",
+        criterion: "CC",
+        priority: "high",
+        taskScope: "Task 2",
+        example: "Không gộp 2 ý khác hẳn nhau (VD: chi phí tài chính + nhớ nhà) vào cùng 1 đoạn 1 idea; Body 1 idea thì câu Point kiêm Topic Sentence.",
+        active: true
+      },
+      {
+        title: "Đúng cấu trúc dạng bài: Concession 3 Body (Agree/Outweigh/Pos-Neg) hoặc Counter-argument ở Body 3 (Discuss Both Views)",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 2",
+        example: "Agree/Outweigh/Pos-Neg: 2 Body ủng hộ + 1 Body công nhận nhẹ; Discuss Both Views: View 1 -> View sẽ phản bác -> Body 3 phản bác trực tiếp View 2.",
+        active: true
+      },
+      {
+        title: "Mở bài & Kết bài Task 2 phải nêu rõ quan điểm (bên nào outweigh / agree phần lớn / pos hay neg), không kết vu vơ",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 2",
+        example: "Kết bài nhắc lại rõ quan điểm và ý chính, tránh kết kiểu 'worth considering' hay 'nó rất tốt'.",
+        active: true
+      },
+      {
+        title: "Sau 'For example / For instance,' phải viết 1 mệnh đề hoàn chỉnh; cấm 'etc.', '...', hai chấm liệt kê",
+        criterion: "GRA",
+        priority: "high",
+        taskScope: "Task 2",
+        example: "Sai: 'For example: losing belongings, fainting, etc.' -> Viết thành câu hoàn chỉnh có chủ-vị minh họa đúng Explanation vừa nêu.",
+        active: true
+      },
+      {
+        title: "Dùng 'may/might/can' cho giả định thay vì khẳng định 'will'; tránh 'could + potentially' thừa nghĩa",
+        criterion: "GRA",
+        priority: "normal",
+        taskScope: "Task 2",
+        example: "Dùng 'children may experience...' để giữ độ khách quan; 'could' đã mang nghĩa 'potentially'.",
+        active: true
+      },
+      {
+        title: "Chỉ dùng ngôi thứ 3 (tránh we, you, our); luôn paraphrase good/bad/big/small; tránh nhồi cụm danh từ dài",
+        criterion: "LR",
+        priority: "normal",
+        taskScope: "Task 2",
+        example: "Tránh 'the elderly life quality improvement' (quá nhiều danh từ ghép); ưu tiên referencing (this/that/they) thay vì synonym gượng ép.",
+        active: true
+      },
+      {
+        title: "Dùng 'which' đúng danh từ thay thế; ưu tiên mệnh đề phân từ hiện tại (, V-ing) để chỉ hệ quả",
+        criterion: "GRA",
+        priority: "high",
+        taskScope: "both",
+        example: "Tránh câu có nhiều danh từ rồi dùng 'which' gây mơ hồ; không dùng 'in which' hoặc 'that' thay thế ý ở câu trước.",
+        active: true
+      },
+      {
+        title: "Soi kỹ mạo từ (a/an/the), số ít/số nhiều, chia động từ và giới từ (effect on, contribute to, provide sb with)",
+        criterion: "GRA",
+        priority: "high",
+        taskScope: "both",
+        example: "Chú ý: 'the USA/UK', 'bacteria' (số nhiều), 'with a lack of' (sai, dùng 'without'), không dùng dấu phẩy thập phân (1,6 -> 1.6).",
+        active: true
+      },
+      {
+        title: "Percentage/proportion/share/number không đứng một mình cụt lủn — phải có 'of + đối tượng' hoặc dùng 'the figure for...'",
+        criterion: "LR",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Không viết 'proportions were highest' trống không; viết 'the proportion of female viewers' hoặc 'the figure for tennis'.",
+        active: true
+      },
+      {
+        title: "Dùng chuẩn 'Bộ phận nhỏ + account for / constitute / make up + Tổng lớn' (không lấy quốc gia/môn/phương pháp làm chủ ngữ)",
+        criterion: "LR",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Sai: 'Gymnastics constituted 20%' / 'The UK accounted for 7%' -> Đúng: '20% of women watched gymnastics' / 'Nuclear power accounted for...'.",
+        active: true
+      },
+      {
+        title: "Task 1 Static: Overview so sánh 2 chiều (giữa các nhóm & cao nhất mỗi nhóm); Body bám sát nhóm Overview, báo cáo cao -> thấp",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Overview dùng 'most... except..., which saw a reverse pattern'; không mở Body bằng 'According to the chart'; mỗi đoạn có Topic sentence rõ.",
+        active: true
+      },
+      {
+        title: "Bài nhiều số liệu phải biết gộp các số xấp xỉ/gần nhau; không để 1 category lặp lại ở cả 2 đoạn Body",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "VD: 'Africa, Central Asia, and South East Asia allocated over 80% of water to agriculture' — gộp 3 số liệu vào 1 câu so sánh gọn.",
+        active: true
+      },
+      {
+        title: "Dùng 'percentage points' khi nói chênh lệch/tăng giảm %; không dùng 'rate' thay '%' hay 'spectators' cho mọi người xem",
+        criterion: "LR",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Giảm từ 54% xuống 44% là 'a decrease of 10 percentage points'; 'rate' chỉ tốc độ/tần suất.",
+        active: true
+      },
+      {
+        title: "Task 1 Dynamic: Bỏ qua số giữa nếu đi cùng chiều liên tục, không thiếu điểm đầu/cuối; xếp nhóm dao động quanh 1 điểm thành trend riêng",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "1->2->3 chỉ viết 1->3 (trừ khi đổi tốc độ rõ rệt/peak/crossover); nhóm đi ngang/fluctuate quanh 1 điểm tách thành nhóm riêng ở Overview & Body.",
+        active: true
+      },
+      {
+        title: "Từ vựng Dynamic: Trạng từ đứng sau động từ; 'peak' chỉ dùng ở giữa kỳ; 'remain' chỉ dùng khi giữ nguyên từ mốc trước",
+        criterion: "GRA",
+        priority: "normal",
+        taskScope: "Task 1",
+        example: "Viết 'increased gradually' (không 'gradually increased'); không dùng 'peak' ở năm đầu/cuối; không viết 'remained at 20' khi năm trước là 18.",
+        active: true
+      },
+      {
+        title: "Task 1 Future: Bắt buộc dùng cấu trúc dự đoán (expected/projected/forecasted to...); không gộp quá khứ và tương lai chung 1 mệnh đề",
+        criterion: "GRA",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Tách riêng câu quá khứ với câu dự đoán tương lai; tránh 'next 50 years' tính từ hiện tại.",
+        active: true
+      },
+      {
+        title: "Task 1 Map: Tả hệ thống đường/mốc chính trước rồi đi tuần tự từng khu; dùng hướng la bàn (không viết hoa) hoặc top/bottom/left/right",
+        criterion: "CC",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Có la bàn viết 'in the northeast' (không viết hoa); không có la bàn viết 'top/bottom/left/right'; gom thay đổi liên quan (A chuyển đi để B thay vào) và không suy diễn ngoài hình.",
+        active: true
+      },
+      {
+        title: "Task 1 Process: Dùng câu bị động (không viết câu mệnh lệnh); Overview & Topic sentence mỗi Body nêu đầu ra của từng giai đoạn",
+        criterion: "TR/TA",
+        priority: "high",
+        taskScope: "Task 1",
+        example: "Không viết 'use the saw to cut'; viết 'wood is sawed...'; phân biệt chính xác vật liệu/bộ phận nào đã tách bỏ ở bước trước.",
+        active: true
+      }
+    ]
+  }
 };

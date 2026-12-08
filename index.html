@@ -335,11 +335,17 @@
       </div>
     </div>
 
-    <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap">
+    <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center">
       <button type="button" class="btn small" id="addTfBtn">+ Thêm feedback giáo viên</button>
       <button type="button" class="btn ghost small" id="toggleBulkTf">Dán nhiều dòng cùng lúc</button>
+      <button type="button" class="btn ghost small" id="loadCoursePresetBtn">📚 Nạp bộ Feedback khóa học (20 quy tắc)</button>
+      <label class="btn ghost small" style="display:inline-flex; align-items:center; cursor:pointer">
+        📄 Nhập file .docx / .html có comment
+        <input type="file" id="importDocxFeedbackInput" accept=".docx,.html,.htm" multiple class="hidden" />
+      </label>
       <button type="button" class="btn ghost small" id="loadSampleTfBtn">Nạp 5 gợi ý mẫu</button>
     </div>
+    <p class="status-line" id="docxImportStatus"></p>
 
     <div id="bulkTfBox" class="note-box hidden" style="margin-top:14px">
       <label class="fl" for="bulkTfText">Dán danh sách feedback của giáo viên (mỗi dòng 1 ý)</label>
@@ -359,6 +365,35 @@
     </div>
 
     <div id="teacherFeedbackList" style="margin-top:12px"></div>
+  </div>
+
+  <!-- Teacher Persona & Methodology Card -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>4. Phong cách &amp; Phương pháp chấm của giáo viên</h2>
+        <p class="sub">Hồ sơ tổng hợp cách giáo viên phân tích cấu trúc, logic lập luận, cách gộp số liệu và ví dụ sửa bài mẫu để AI chấm đúng gu giáo viên.</p>
+      </div>
+      <label class="check-inline" style="margin-top:0">
+        <input type="checkbox" id="tsEnabled" checked />
+        <span>Áp dụng khi chấm bài</span>
+      </label>
+    </div>
+
+    <details class="fold" style="margin-top:8px">
+      <summary>Chỉnh sửa / xem chi tiết Phong cách giáo viên (General, Task 1, Task 2 &amp; Ví dụ sửa mẫu)</summary>
+      <label class="fl" for="tsGeneral">Quy tắc chung &amp; Ngữ pháp / Văn phong</label>
+      <textarea id="tsGeneral" rows="4" placeholder="VD: Không lạm dụng synonyms gượng ép, tránh run-on sentence, ưu tiên referencing..."></textarea>
+
+      <label class="fl" for="tsTask1">Phương pháp Task 1 (Static / Dynamic / Future / Map / Process)</label>
+      <textarea id="tsTask1" rows="5" placeholder="VD: Static overview 2 chiều, gộp số xấp xỉ, bỏ số giữa nếu cùng chiều..."></textarea>
+
+      <label class="fl" for="tsTask2">Phương pháp &amp; Cấu trúc Task 2 (Concession / Counter-argument / Point-Explain)</label>
+      <textarea id="tsTask2" rows="5" placeholder="VD: Concession 3 Body, Point phải nêu kết luận cuối cùng, 1 idea 1 khía cạnh..."></textarea>
+
+      <label class="fl" for="tsExamples">Ví dụ sửa bài tiêu biểu của giáo viên (Sai → Sửa)</label>
+      <textarea id="tsExamples" rows="5" placeholder="VD: 1. Sai: ... -> Sửa: ..."></textarea>
+    </details>
 
     <div style="margin-top:20px; padding-top:16px; border-top:1.5px dashed var(--line); display:flex; gap:10px; flex-wrap:wrap">
       <button type="button" class="btn" id="gradeBtn">✨ Chấm bài bằng Gemini AI</button>

@@ -453,6 +453,271 @@ window.HANI_WRITING = (function(){
     });
   }
 
+  /* -------- Teacher Style (Persona) & Course Preset -------- */
+  function renderTeacherStyle(){
+    var ts = deps.state.teacherStyle || {};
+    document.getElementById("tsEnabled").checked = ts.enabled !== false;
+    document.getElementById("tsGeneral").value = ts.general || "";
+    document.getElementById("tsTask1").value = ts.task1 || "";
+    document.getElementById("tsTask2").value = ts.task2 || "";
+    document.getElementById("tsExamples").value = ts.examples || "";
+  }
+
+  function mergeTeacherFeedback(items){
+    var existing = (deps.state.teacherFeedback || []).map(function(x){
+      return String(x.title || "").trim().toLowerCase();
+    });
+    var added = 0;
+    (items || []).forEach(function(item, i){
+      var title = String(item.title || "").trim();
+      if (!title || existing.indexOf(title.toLowerCase()) >= 0) return;
+      existing.push(title.toLowerCase());
+      deps.state.teacherFeedback.push({
+        id: "tf-" + Date.now() + "-" + i + "-" + Math.floor(Math.random() * 1000),
+        title: title,
+        criterion: item.criterion || "Chung",
+        priority: item.priority === "normal" ? "normal" : "high",
+        taskScope: (item.taskScope === "Task 1" || item.taskScope === "Task 2") ? item.taskScope : "both",
+        example: String(item.example || "").trim(),
+        active: item.active !== false
+      });
+      added++;
+    });
+    return added;
+  }
+
+  function applyCoursePreset(){
+    var preset = window.HANI_DATA.COURSE_TEACHER_PRESET;
+    if (!preset) return;
+    var added = mergeTeacherFeedback(preset.teacherFeedback);
+    if (!deps.state.teacherStyle) deps.state.teacherStyle = {};
+    var ps = preset.teacherStyle;
+    deps.state.teacherStyle.enabled = true;
+    if (!deps.state.teacherStyle.general.trim()) deps.state.teacherStyle.general = ps.general;
+    if (!deps.state.teacherStyle.task1.trim()) deps.state.teacherStyle.task1 = ps.task1;
+    if (!deps.state.teacherStyle.task2.trim()) deps.state.teacherStyle.task2 = ps.task2;
+    if (!deps.state.teacherStyle.examples.trim()) deps.state.teacherStyle.examples = ps.examples;
+
+    deps.saveState();
+    renderTeacherFeedback();
+    renderTeacherStyle();
+    setStatus("docxImportStatus", "Đã nạp " + added + " quy tắc feedback mới & đồng bộ phong cách chấm giáo viên!", "ok");
+  }
+
+  /* -------- In-Browser .docx & .html Teacher Comment Extractor -------- */
+  function inflateRawBytes(bytes){
+    if (typeof DecompressionStream === "undefined"){
+      return Promise.reject(new Error("Trình duyệt không hỗ trợ giải nén ZIP (cần Chrome/Edge/Safari mới)."));
+    }
+    var ds = new DecompressionStream("deflate-raw");
+    var stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Response(stream).arrayBuffer().then(function(ab){
+      return new TextDecoder("utf-8").decode(ab);
+    });
+  }
+
+  function readZipXmlEntries(arrayBuffer, wantedNames){
+    var view = new DataView(arrayBuffer);
+    var u8 = new Uint8Array(arrayBuffer);
+    var eocdOffset = -1;
+    for (var i = Math.max(0, u8.length - 65557); i <= u8.length - 22; i++){
+      if (view.getUint32(i, true) === 0x06054b50){
+        eocdOffset = i;
+      }
+    }
+    if (eocdOffset < 0) return Promise.reject(new Error("File .docx không hợp lệ (không tìm thấy ZIP header)."));
+
+    var cdSize = view.getUint32(eocdOffset + 12, true);
+    var cdOffset = view.getUint32(eocdOffset + 16, true);
+    var decoder = new TextDecoder("utf-8");
+    var pos = cdOffset;
+    var tasks = {};
+
+    while (pos < cdOffset + cdSize && pos + 46 <= u8.length){
+      if (view.getUint32(pos, true) !== 0x02014b50) break;
+      var compression = view.getUint16(pos + 10, true);
+      var compSize = view.getUint32(pos + 20, true);
+      var nameLen = view.getUint16(pos + 28, true);
+      var extraLen = view.getUint16(pos + 30, true);
+      var commentLen = view.getUint16(pos + 32, true);
+      var localHeaderOffset = view.getUint32(pos + 42, true);
+      var fileName = decoder.decode(u8.subarray(pos + 46, pos + 46 + nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+
+      if (wantedNames.indexOf(fileName) < 0) continue;
+      var lhNameLen = view.getUint16(localHeaderOffset + 26, true);
+      var lhExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      var dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      var rawBytes = u8.subarray(dataStart, dataStart + compSize);
+
+      if (compression === 0){
+        tasks[fileName] = Promise.resolve(decoder.decode(rawBytes));
+      } else if (compression === 8){
+        tasks[fileName] = inflateRawBytes(rawBytes);
+      }
+    }
+
+    var keys = Object.keys(tasks);
+    return Promise.all(keys.map(function(k){ return tasks[k]; })).then(function(vals){
+      var out = {};
+      keys.forEach(function(k, idx){ out[k] = vals[idx]; });
+      return out;
+    });
+  }
+
+  function extractDocxFeedback(file){
+    return file.arrayBuffer().then(function(buf){
+      return readZipXmlEntries(buf, ["word/document.xml", "word/comments.xml"]);
+    }).then(function(xmls){
+      var parser = new DOMParser();
+      var comments = {};
+      if (xmls["word/comments.xml"]){
+        var cDoc = parser.parseFromString(xmls["word/comments.xml"], "application/xml");
+        var cNodes = cDoc.getElementsByTagNameNS("*", "comment");
+        for (var i = 0; i < cNodes.length; i++){
+          var cn = cNodes[i];
+          var cid = cn.getAttribute("w:id") || cn.getAttribute("id") || String(i);
+          var author = cn.getAttribute("w:author") || cn.getAttribute("author") || "";
+          var txt = (cn.textContent || "").replace(/\s+/g, " ").trim();
+          if (txt) comments[cid] = { id: cid, author: author, text: txt, quoted: "" };
+        }
+      }
+
+      var snippets = [];
+      var tracked = [];
+      if (xmls["word/document.xml"]){
+        var dDoc = parser.parseFromString(xmls["word/document.xml"], "application/xml");
+        var active = {};
+        function nodeText(el){
+          return (el.textContent || "").replace(/\s+/g, " ").trim();
+        }
+        function walk(node){
+          var children = node.childNodes || [];
+          for (var k = 0; k < children.length; k++){
+            var ch = children[k];
+            if (ch.nodeType !== 1) continue;
+            var ln = ch.localName;
+            if (ln === "commentRangeStart"){
+              var sid = ch.getAttribute("w:id") || ch.getAttribute("id");
+              if (sid) active[sid] = [];
+            } else if (ln === "commentRangeEnd"){
+              var eid = ch.getAttribute("w:id") || ch.getAttribute("id");
+              if (eid && active[eid]){
+                if (comments[eid]) comments[eid].quoted = active[eid].join("").replace(/\s+/g, " ").trim();
+                delete active[eid];
+              }
+            } else if (ln === "ins"){
+              var it = nodeText(ch);
+              if (it) tracked.push("[GV THÊM: " + it + "]");
+              Object.keys(active).forEach(function(id){ active[id].push(it + " "); });
+            } else if (ln === "del"){
+              var dt = nodeText(ch);
+              if (dt) tracked.push("[GV XÓA: " + dt + "]");
+            } else if (ln === "t"){
+              var t = ch.textContent || "";
+              Object.keys(active).forEach(function(id){ active[id].push(t); });
+            } else {
+              walk(ch);
+            }
+          }
+        }
+        walk(dDoc.documentElement);
+
+        var paras = dDoc.getElementsByTagNameNS("*", "p");
+        for (var p = 0; p < paras.length && snippets.length < 18; p++){
+          var pt = nodeText(paras[p]);
+          if (pt) snippets.push(pt);
+        }
+      }
+
+      var comList = Object.keys(comments).map(function(k){ return comments[k]; });
+      return {
+        file: file.name,
+        comments: comList,
+        tracked: tracked.slice(0, 40),
+        previewText: snippets.join("\n").slice(0, 2200)
+      };
+    });
+  }
+
+  function extractHtmlFeedback(file){
+    return file.text().then(function(html){
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var text = (doc.body && doc.body.innerText ? doc.body.innerText : doc.body.textContent || "").trim();
+      return {
+        file: file.name,
+        comments: [],
+        tracked: [],
+        previewText: text.slice(0, 6000)
+      };
+    });
+  }
+
+  function importTeacherDocFiles(files){
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    var key = gemKey();
+    if (!key){
+      setStatus("docxImportStatus", "Hãy dán Gemini API key ở mục 1 trước để AI đọc và chắt lọc feedback từ file.", "bad");
+      return;
+    }
+    window.HANI_STORAGE.saveGeminiKey(key);
+    setStatus("docxImportStatus", "Đang đọc " + list.length + " file & nhờ Gemini chắt lọc feedback giáo viên…", "");
+
+    Promise.all(list.map(function(f){
+      var low = f.name.toLowerCase();
+      if (low.indexOf(".docx") >= 0) return extractDocxFeedback(f);
+      return extractHtmlFeedback(f);
+    })).then(function(parsed){
+      var summary = parsed.map(function(doc){
+        var cText = doc.comments.map(function(c){
+          return '- ĐOẠN: "' + c.quoted.slice(0, 160) + '" => COMMENT GV: ' + c.text;
+        }).join("\n");
+        var tText = doc.tracked.length ? ("\nSỬA TRỰC TIẾP: " + doc.tracked.join(" | ")) : "";
+        return "=== FILE: " + doc.file + " ===\n" +
+          (cText || "(không có comment XML rời, xem nội dung bên dưới)") + tText +
+          "\nNỘI DUNG:\n" + doc.previewText;
+      }).join("\n\n").slice(0, 32000);
+
+      var prompt =
+        "Dưới đây là các bài Writing IELTS đã được giáo viên sửa (gồm đoạn gốc, comment của giáo viên và sửa trực tiếp).\n" +
+        "Hãy rút trích ra:\n" +
+        "1. Danh sách các quy tắc feedback cốt lõi mới (gom comment trùng thành 1 quy tắc rõ ràng).\n" +
+        "2. Tóm tắt ngắn các cặp ví dụ 'Sai -> Sửa' tiêu biểu nhất để bổ sung vào phong cách giáo viên.\n\n" +
+        "Trả về DUY NHẤT JSON hợp lệ:\n" +
+        '{"rules":[{"title":"tên quy tắc/lỗi ngắn gọn bằng tiếng Việt","criterion":"TR/TA|CC|LR|GRA|Chung","priority":"high|normal","taskScope":"both|Task 1|Task 2","example":"ví dụ thực tế trích từ bài"}], "examples_note":"1-3 dòng ví dụ Sai -> Sửa ngắn gọn (hoặc chuỗi rỗng)"} \n\n' +
+        "DỮ LIỆU:\n" + summary;
+
+      var model = document.getElementById("gemModel").value || "gemini-2.5-flash";
+      return fetch(GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+        })
+      });
+    }).then(function(r){
+      if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0, 160)); });
+      return r.json();
+    }).then(function(data){
+      var parts = (((data.candidates || [])[0] || {}).content || {}).parts;
+      var raw = (parts || []).map(function(p){ return p.text || ""; }).join("");
+      var parsed = parseJsonResponse(raw);
+      var added = mergeTeacherFeedback(parsed.rules || []);
+      if (parsed.examples_note && String(parsed.examples_note).trim()){
+        var cur = deps.state.teacherStyle.examples || "";
+        deps.state.teacherStyle.examples = (cur ? cur + "\n" : "") + String(parsed.examples_note).trim();
+        renderTeacherStyle();
+      }
+      deps.saveState();
+      renderTeacherFeedback();
+      setStatus("docxImportStatus", "Đã đọc xong " + list.length + " file và thêm " + added + " quy tắc feedback mới!", "ok");
+    }).catch(function(err){
+      setStatus("docxImportStatus", "Nhập file thất bại: " + err.message, "bad");
+    });
+  }
+
   /* -------- Build Prompt -------- */
   function buildGradePrompt(){
     var task = currentTask();
@@ -485,8 +750,23 @@ window.HANI_WRITING = (function(){
         (hasEssayImgs ? "- Có " + imageStore.essay.length + " ảnh BÀI LÀM đính kèm: Hãy đọc kỹ chữ viết tay/ảnh chụp nguyên văn (KHÔNG tự sửa lỗi chính tả hay ngữ pháp khi đọc), kết hợp với phần text (nếu có) để chấm chính xác và ghi lại bản chép nguyên văn vào trường transcribed_essay.\n" : "");
     }
 
-    return "Bạn là giám khảo IELTS Writing giàu kinh nghiệm (chuẩn Academic). Hãy chấm bài " + task +
-      " dưới đây với band mục tiêu của học viên là " + target + ".\n" + mediaNote + "\n" +
+    var ts = deps.state.teacherStyle || {};
+    var personaSection = "";
+    if (ts.enabled !== false){
+      var taskMethod = task === "Task 1" ? (ts.task1 || "") : (ts.task2 || "");
+      var blocks = [];
+      if (ts.general && ts.general.trim()) blocks.push("[Quy tắc chung & Ngữ pháp]\n" + ts.general.trim());
+      if (taskMethod && taskMethod.trim()) blocks.push("[Phương pháp " + task + " của giáo viên]\n" + taskMethod.trim());
+      if (ts.examples && ts.examples.trim()) blocks.push("[Ví dụ sửa bài tiêu biểu của giáo viên]\n" + ts.examples.trim());
+      if (blocks.length){
+        personaSection = "\n=== HỒ SƠ PHONG CÁCH & PHƯƠNG PHÁP CHẤM CỦA GIÁO VIÊN ===\n" +
+          "Hãy chấm và sửa bài theo đúng tiêu chuẩn, cấu trúc bài và gu sửa tự nhiên của giáo viên dưới đây:\n" +
+          blocks.join("\n\n") + "\n";
+      }
+    }
+
+    return "Bạn là chính giáo viên IELTS Writing giàu kinh nghiệm đã dạy và sửa bài cho học viên (chuẩn Academic). Hãy chấm bài " + task +
+      " dưới đây với band mục tiêu của học viên là " + target + ".\n" + mediaNote + personaSection + "\n" +
       "=== 1. BỘ CRITERIA CỐ ĐỊNH (" + task + ") ===\n" + fixedText + "\n\n" +
       "=== 2. NHỮNG PHẦN FEEDBACK CỦA GIÁO VIÊN (BẮT BUỘC KIỂM TRA TỪNG MỤC) ===\n" + teacherText + "\n\n" +
       "=== 3. ĐỀ BÀI (TEXT) ===\n" + (prompt || (hasPromptImgs ? "(xem trong ảnh đề bài đính kèm bên dưới)" : "(học viên không dán đề)")) + "\n\n" +
@@ -911,16 +1191,34 @@ window.HANI_WRITING = (function(){
       renderTeacherFeedback();
     });
 
-    /* Sample suggestions */
+    /* Sample suggestions & Course Preset & .docx/.html Importer */
+    document.getElementById("loadCoursePresetBtn").addEventListener("click", applyCoursePreset);
+    document.getElementById("importDocxFeedbackInput").addEventListener("change", function(){
+      if (this.files && this.files.length) importTeacherDocFiles(this.files);
+      this.value = "";
+    });
     document.getElementById("loadSampleTfBtn").addEventListener("click", function(){
-      var existing = deps.state.teacherFeedback.map(function(x){ return x.title.toLowerCase(); });
-      window.HANI_DATA.SAMPLE_TEACHER_FEEDBACK.forEach(function(sample, i){
-        if (existing.indexOf(sample.title.toLowerCase()) < 0){
-          deps.state.teacherFeedback.push(Object.assign({ id: "tf-sample-" + Date.now() + "-" + i }, sample));
-        }
-      });
+      var added = mergeTeacherFeedback(window.HANI_DATA.SAMPLE_TEACHER_FEEDBACK);
       deps.saveState();
       renderTeacherFeedback();
+      setStatus("docxImportStatus", "Đã nạp " + added + " gợi ý mẫu.", "ok");
+    });
+
+    /* Teacher Persona auto-save */
+    document.getElementById("tsEnabled").addEventListener("change", function(){
+      deps.state.teacherStyle.enabled = this.checked;
+      deps.saveState();
+    });
+    [
+      ["tsGeneral", "general"],
+      ["tsTask1", "task1"],
+      ["tsTask2", "task2"],
+      ["tsExamples", "examples"]
+    ].forEach(function(pair){
+      document.getElementById(pair[0]).addEventListener("input", function(){
+        deps.state.teacherStyle[pair[1]] = this.value;
+        deps.saveState();
+      });
     });
 
     /* Image Paste / Drop / Upload for Prompt & Essay */
@@ -1069,6 +1367,7 @@ window.HANI_WRITING = (function(){
   function render(){
     renderFixedCriteria();
     renderTeacherFeedback();
+    renderTeacherStyle();
     renderEssayList();
     renderImagePreview("prompt");
     renderImagePreview("essay");

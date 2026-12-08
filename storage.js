@@ -39,6 +39,7 @@ window.HANI_STORAGE = (function(){
       vocab: [],
       fixedCriteria: clone(window.HANI_DATA.DEFAULT_FIXED_CRITERIA),
       teacherFeedback: [],
+      teacherStyle: clone(window.HANI_DATA.DEFAULT_TEACHER_STYLE),
       goalsWeek: { listening: 2, reading: 2, writing: 1, speaking: 1, vocab: 20 },
       goalsDaily: { minutes: 60, vocabReview: 15, sections: 2 },
       dailyDone: {},
@@ -76,6 +77,7 @@ window.HANI_STORAGE = (function(){
     if (!Array.isArray(s.teacherFeedback)){
       s.teacherFeedback = [];
     }
+    s.teacherStyle = Object.assign({}, def.teacherStyle, s.teacherStyle || {});
     /* Migrate legacy simple string criteria array if present */
     if (Array.isArray(raw.criteria) && raw.criteria.length && !s.teacherFeedback.length){
       s.teacherFeedback = raw.criteria.map(function(txt, idx){
