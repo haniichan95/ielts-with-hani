@@ -43,6 +43,7 @@ window.HANI_STORAGE = (function(){
       goalsWeek: { listening: 2, reading: 2, writing: 1, speaking: 1, vocab: 20 },
       goalsDaily: { minutes: 60, vocabReview: 15, sections: 2 },
       dailyDone: {},
+      dailyGoalText: "",
       dailyDate: todayStr()
     };
   }
@@ -96,11 +97,13 @@ window.HANI_STORAGE = (function(){
     s.goalsWeek = Object.assign({}, def.goalsWeek, s.goalsWeek || {});
     s.goalsDaily = Object.assign({}, def.goalsDaily, s.goalsDaily || {});
     s.dailyDone = (s.dailyDone && typeof s.dailyDone === "object") ? s.dailyDone : {};
+    s.dailyGoalText = (typeof s.dailyGoalText === "string") ? s.dailyGoalText : "";
 
     /* Reset daily checklist if a new day has begun */
     var today = todayStr();
     if (s.dailyDate !== today){
       s.dailyDone = {};
+      s.dailyGoalText = "";
       s.dailyDate = today;
     }
 

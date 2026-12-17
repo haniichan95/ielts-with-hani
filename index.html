@@ -90,10 +90,9 @@
 
   <div class="card">
     <h2>Mục tiêu mỗi ngày (daily)</h2>
-    <p class="sub">Đặt nhịp học hằng ngày của bạn, rồi chạm vào từng việc để đánh dấu xong trong hôm nay (tự làm mới sang ngày hôm sau).</p>
-    <div id="dailyGoals"></div>
-    <h3 style="margin-top:20px">Việc của hôm nay</h3>
-    <div id="dailyChecklist"></div>
+    <p class="sub">Tự ghi mục tiêu của riêng bạn cho hôm nay. Nội dung tự lưu khi bạn gõ, sang ngày mới ô sẽ trống để ghi mục tiêu mới.</p>
+    <label class="fl" for="dailyGoalText">Mục tiêu hôm nay của tôi · <span id="dailyGoalDate"></span></label>
+    <textarea id="dailyGoalText" class="daily-goal-text" rows="4" placeholder="VD: Làm 1 đề Listening, xem lại lỗi số ít – số nhiều, ôn 15 từ Vocabulary in use…"></textarea>
   </div>
 
   <div class="card">
@@ -518,7 +517,7 @@
       <div class="frow">
         <div>
           <label class="fl" for="vSkill">Thuộc kỹ năng</label>
-          <select id="vSkill"><option>Listening</option><option>Reading</option><option>Writing</option><option>Speaking</option></select>
+          <select id="vSkill"><option>Listening</option><option>Reading</option><option>Writing</option><option>Speaking</option><option>Vocabulary in use</option></select>
         </div>
         <div><label class="fl" for="vExample">Câu ví dụ (tiếng Anh)</label><input type="text" id="vExample" placeholder="VD: Congestion in the city centre is getting worse." /></div>
       </div>

@@ -310,3 +310,12 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 @media (max-width:640px){ nav.tabs{border-radius:30px} nav.tabs button{flex:1 1 30%} }
 @media (max-width:560px){ .goal-row{flex-wrap:wrap} .goal-row .g-info{flex:1 1 100%} }
 .hidden{display:none !important}
+
+/* Practice entry tabs + self-written daily goal */
+.entry .e-tab{display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:none; border:none; padding:2px 0; cursor:pointer; color:inherit}
+.entry .e-tab-main{display:flex; flex-direction:column; gap:2px; flex:1 1 auto; min-width:0}
+.entry .e-tab-hint{font-size:.82rem; color:var(--ink-soft); font-weight:600}
+.entry .e-chevron{flex:0 0 auto; color:var(--pink-deep); font-weight:800; transition:transform .15s ease}
+.entry .e-tab[aria-expanded="true"] .e-chevron{transform:rotate(180deg)}
+.entry .e-body{margin-top:6px}
+.daily-goal-text{width:100%; min-height:110px}

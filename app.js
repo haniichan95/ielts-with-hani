@@ -160,40 +160,17 @@
     wg.innerHTML = "";
     DATA.WEEK_DEFS.forEach(function(d){ wg.appendChild(stepperRow(d, state.goalsWeek, refreshAll)); });
 
-    var dg = document.getElementById("dailyGoals");
-    dg.innerHTML = "";
-    DATA.DAILY_DEFS.forEach(function(d){ dg.appendChild(stepperRow(d, state.goalsDaily, refreshAll)); });
+    renderDailyGoal();
   }
 
-  function weekDoneTodaySections(){
-    return state.practice.Listening.length + state.practice.Reading.length;
-  }
-
-  var DAILY_TASKS = [
-    { key: "study", label: "Học đủ thời gian mục tiêu", prog: function(){ return "mục tiêu " + state.goalsDaily.minutes + " phút"; } },
-    { key: "sections", label: "Luyện đủ section / passage", prog: function(){ return weekDoneTodaySections() + " / " + state.goalsDaily.sections + " phần"; } },
-    { key: "vocab", label: "Ôn từ vựng", prog: function(){ return "mục tiêu " + state.goalsDaily.vocabReview + " từ"; } },
-    { key: "errors", label: "Xem lại lỗi sai của bài gần nhất", prog: function(){ return "ở tab Luyện đề / Writing"; } }
-  ];
-
-  function renderDailyChecklist(){
-    var box = document.getElementById("dailyChecklist");
-    box.innerHTML = "";
-    DAILY_TASKS.forEach(function(t){
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "daily-item" + (state.dailyDone[t.key] ? " done" : "");
-      b.setAttribute("aria-pressed", state.dailyDone[t.key] ? "true" : "false");
-      b.innerHTML = '<span class="box">' + (state.dailyDone[t.key] ? "✓" : "") + '</span><span></span><span class="d-prog"></span>';
-      b.children[1].textContent = t.label;
-      b.children[2].textContent = t.prog();
-      b.addEventListener("click", function(){
-        state.dailyDone[t.key] = !state.dailyDone[t.key];
-        saveState();
-        renderDailyChecklist();
-      });
-      box.appendChild(b);
-    });
+  function renderDailyGoal(){
+    var ta = document.getElementById("dailyGoalText");
+    if (!ta) return;
+    var dateEl = document.getElementById("dailyGoalDate");
+    if (dateEl) dateEl.textContent = state.dailyDate || "";
+    if (document.activeElement !== ta && ta.value !== (state.dailyGoalText || "")){
+      ta.value = state.dailyGoalText || "";
+    }
   }
 
   function renderWeekProgress(){
@@ -228,7 +205,9 @@
     if (!lines.length){
       lines.push("Bạn đã hoàn thành mọi mục tiêu tuần — hôm nay cứ ôn nhẹ từ vựng và xem lại lỗi sai thôi.");
     }
-    lines.push("<b>Nhịp daily:</b> " + state.goalsDaily.minutes + " phút học · " + state.goalsDaily.sections + " section/passage · ôn " + state.goalsDaily.vocabReview + " từ.");
+    if (state.dailyGoalText && state.dailyGoalText.trim()){
+      lines.push("<b>Mục tiêu hôm nay của bạn:</b> " + esc(state.dailyGoalText.trim()));
+    }
     box.innerHTML = lines.map(function(l){ return '<p style="margin:8px 0;font-weight:600">' + l + "</p>"; }).join("");
   }
 
@@ -247,7 +226,7 @@
     renderBands();
     renderWeekProgress();
     renderTodayPlan();
-    renderDailyChecklist();
+    renderDailyGoal();
     renderStats();
   }
 
@@ -813,13 +792,28 @@
       var errs = Object.keys(e.errors || {}).map(function(k){ return esc(k) + " ×" + e.errors[k]; }).join(" · ");
       var div = document.createElement("div");
       div.className = "entry" + (editingPracticeId && e.id === editingPracticeId ? " editing" : "");
+      var isEditing = Boolean(editingPracticeId && e.id === editingPracticeId);
       div.innerHTML =
-        '<div class="e-top"><span class="e-name">' + esc(e.name) + '</span>' +
-        '<span class="e-score">' + e.correct + "/40 · Band ≈ " + Number(e.band).toFixed(1) + "</span></div>" +
+        '<button type="button" class="e-tab" aria-expanded="' + (isEditing ? "true" : "false") + '">' +
+        '<span class="e-tab-main"><span class="e-name">' + esc(e.name) + '</span>' +
+        '<span class="e-tab-hint">' + esc(e.date || "") + (e.date ? " · " : "") + "Bấm để xem chi tiết lỗi</span></span>" +
+        '<span class="e-score">' + e.correct + "/40 · Band ≈ " + Number(e.band).toFixed(1) + "</span>" +
+        '<span class="e-chevron" aria-hidden="true">▾</span></button>' +
+        '<div class="e-body' + (isEditing ? "" : " hidden") + '">' +
         '<div class="e-meta">' + esc(e.date || "") + (e.qtypes && e.qtypes.length ? " · " + esc(e.qtypes.join(", ")) : "") +
         (e.link ? ' · <a href="' + esc(e.link) + '" target="_blank" rel="noopener">Link đề</a>' : "") + "</div>" +
         (errs ? '<div class="e-errs">Lỗi: ' + errs + "</div>" : "") +
-        (e.note ? '<div class="e-errs">Ghi chú: ' + esc(e.note) + "</div>" : "");
+        (e.note ? '<div class="e-errs">Ghi chú: ' + esc(e.note) + "</div>" : "") +
+        "</div>";
+      var entryBody = div.querySelector(".e-body");
+      var entryTab = div.querySelector(".e-tab");
+      entryTab.addEventListener("click", function(){
+        var willOpen = entryBody.classList.contains("hidden");
+        entryBody.classList.toggle("hidden", !willOpen);
+        entryTab.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        entryTab.querySelector(".e-tab-hint").textContent =
+          (e.date ? e.date + " · " : "") + (willOpen ? "Bấm để thu gọn" : "Bấm để xem chi tiết lỗi");
+      });
 
       var detailsObj = e.errorDetails || {};
       var detailGroups = Object.keys(detailsObj).map(function(errName){
@@ -900,7 +894,7 @@
           fold.appendChild(gDiv);
         });
 
-        div.appendChild(fold);
+        entryBody.appendChild(fold);
       }
 
       var actions = document.createElement("div");
@@ -929,7 +923,7 @@
         refreshAll();
       });
       actions.appendChild(del);
-      div.appendChild(actions);
+      entryBody.appendChild(actions);
       box.appendChild(div);
     });
     renderFreqErr();
@@ -1322,6 +1316,13 @@
     document.getElementById("spTopic").value = "";
     saveState();
     renderTopics();
+  });
+
+  /* Daily goal (self-written) */
+  document.getElementById("dailyGoalText").addEventListener("input", function(){
+    state.dailyGoalText = this.value;
+    saveState();
+    renderTodayPlan();
   });
 
   /* Vocab events */
