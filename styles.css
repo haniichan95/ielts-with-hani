@@ -281,6 +281,32 @@ pre.sql-box{background:var(--card); border:1px solid var(--line); border-radius:
 .img-thumb .img-rm:hover{background:var(--bad)}
 .lightbox-img{width:100%; max-height:74vh; object-fit:contain; border-radius:16px; background:var(--card-soft); display:block}
 
+/* ------- practice mistake details & edit state ------- */
+.entry.editing{border-color:var(--pink); box-shadow:0 0 0 3px var(--pink-soft)}
+.err-details-section{margin-top:14px}
+.err-group{border:1.5px solid var(--line); border-radius:18px; padding:12px 14px; background:var(--card-soft); margin-top:10px}
+.err-group-head{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
+.err-group-title{display:flex; align-items:center; gap:8px; font-weight:800; color:var(--pink-deep); flex-wrap:wrap}
+.err-q-item{border:1.5px solid var(--line); border-radius:14px; padding:11px 12px; background:var(--card); margin-top:10px}
+.err-q-top{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px}
+.err-q-num{font-size:.82rem; font-weight:800; color:var(--pink-deep); background:var(--pink-pale); border-radius:999px; padding:3px 10px; white-space:nowrap}
+input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-size:.9rem; min-height:2rem}
+.err-q-note{font-size:.92rem; padding:8px 12px; border-radius:12px}
+.err-q-dropzone{margin-top:8px; padding:8px 11px; border-radius:14px}
+.err-q-dropzone .img-preview-grid{grid-template-columns:repeat(auto-fill, minmax(100px, 1fr)); gap:8px; margin-top:8px}
+.err-q-dropzone .img-thumb img{height:76px}
+
+.practice-err-fold{margin-top:10px; padding:10px 12px}
+.practice-err-group{margin-top:8px; padding-top:8px; border-top:1px dashed var(--line)}
+.practice-err-group:first-of-type{border-top:none; padding-top:2px}
+.practice-err-gtitle{font-weight:800; font-size:.86rem; color:var(--pink-deep); margin-bottom:4px}
+.practice-err-q{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 10px; margin-top:6px; font-size:.87rem}
+.practice-err-qhead{font-weight:800; color:var(--ink); margin-bottom:2px}
+.practice-err-qtext{color:var(--ink-soft); font-weight:600; white-space:pre-wrap; line-height:1.45}
+.practice-img-row{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px}
+.practice-img-thumb{width:88px; height:66px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); cursor:zoom-in; background:var(--card-soft)}
+.practice-img-thumb:hover{border-color:var(--pink)}
+
 @media (max-width:640px){ nav.tabs{border-radius:30px} nav.tabs button{flex:1 1 30%} }
 @media (max-width:560px){ .goal-row{flex-wrap:wrap} .goal-row .g-info{flex:1 1 100%} }
 .hidden{display:none !important}

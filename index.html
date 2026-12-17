@@ -145,6 +145,14 @@
       </div>
       <div class="chips" id="errChips"></div>
 
+      <div id="errDetailsSection" class="err-details-section hidden">
+        <div class="err-head">
+          <label class="fl" style="margin:0">Chi tiết từng câu sai (text &amp; hình ảnh cho mỗi câu)</label>
+          <span class="hint" style="margin:0">Hỗ trợ gõ ghi chú, chọn ảnh, kéo thả hoặc <b>Ctrl+V</b> dán ảnh trực tiếp</span>
+        </div>
+        <div id="errDetailsBox"></div>
+      </div>
+
       <div class="frow" style="margin-top:14px">
         <div>
           <label class="fl" for="pCustomErr">Thêm nhóm lỗi mới của bạn</label>
@@ -158,8 +166,9 @@
       <label class="fl" for="pNote">Ghi chú bài này</label>
       <textarea id="pNote" rows="2" placeholder="VD: Section 4 tốc độ nhanh, cần nghe lại 2 lần…"></textarea>
 
-      <div style="margin-top:18px; display:flex; gap:10px; flex-wrap:wrap">
-        <button type="submit" class="btn">Lưu bài luyện</button>
+      <div style="margin-top:18px; display:flex; gap:10px; flex-wrap:wrap; align-items:center">
+        <button type="submit" class="btn" id="savePracticeBtn">Lưu bài luyện</button>
+        <button type="button" class="btn ghost hidden" id="cancelEditPractice">Hủy chỉnh sửa</button>
         <button type="button" class="btn ghost" id="resetPractice">Xóa form</button>
       </div>
     </form>

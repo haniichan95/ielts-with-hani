@@ -10,6 +10,9 @@
   var skill = "Listening";
   var selQ = {};
   var selErr = {};
+  var selErrDetails = {};
+  var editingPracticeId = null;
+  var MAX_IMAGES_PER_QUESTION = 4;
 
   function esc(s){
     return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
@@ -274,6 +277,365 @@
     document.getElementById("errAssigned").textContent = "Đã gán " + errTotal() + " / " + wrongCount() + " câu sai";
   }
 
+  function updateBandHint(){
+    var v = document.getElementById("pCorrect").value;
+    if (v === ""){
+      document.getElementById("bandHint").textContent = "Band quy đổi sẽ hiện ở đây khi bạn nhập số câu đúng.";
+    } else {
+      document.getElementById("bandHint").textContent = "Band " + skill + " quy đổi (Academic): ≈ " + bandFromRaw(skill, Number(v)).toFixed(1) + " · sai " + wrongCount() + " câu.";
+    }
+  }
+
+  function getAllErrorNames(){
+    var base = DATA.ERRORS[skill].concat(state.customErrors[skill] || []);
+    var extra = Object.keys(selErr).filter(function(k){ return base.indexOf(k) < 0 && selErr[k] > 0; });
+    return base.concat(extra);
+  }
+
+  function cloneErrItem(item){
+    item = item || {};
+    var imgs = Array.isArray(item.images) ? item.images.map(function(img){
+      return {
+        id: img.id || ("img-" + Date.now() + "-" + Math.floor(Math.random() * 10000)),
+        name: img.name || "mistake.jpg",
+        dataUrl: img.dataUrl || "",
+        width: Number(img.width) || 0,
+        height: Number(img.height) || 0,
+        sizeKB: Number(img.sizeKB) || 0
+      };
+    }).filter(function(img){ return Boolean(img.dataUrl); }) : [];
+    return {
+      question: String(item.question || ""),
+      text: String(item.text || ""),
+      images: imgs
+    };
+  }
+
+  function syncErrDetails(){
+    Object.keys(selErrDetails).forEach(function(k){
+      if (!selErr[k] || selErr[k] <= 0) delete selErrDetails[k];
+    });
+    Object.keys(selErr).forEach(function(k){
+      var count = Number(selErr[k]) || 0;
+      if (count <= 0){
+        delete selErr[k];
+        delete selErrDetails[k];
+        return;
+      }
+      var list = Array.isArray(selErrDetails[k]) ? selErrDetails[k] : [];
+      while (list.length < count) list.push({ question: "", text: "", images: [] });
+      if (list.length > count) list = list.slice(0, count);
+      selErrDetails[k] = list;
+    });
+  }
+
+  function openPracticeLightbox(imgItem){
+    var modal = document.getElementById("imgLightboxModal");
+    var imgEl = document.getElementById("imgLightboxImg");
+    var capEl = document.getElementById("imgLightboxCaption");
+    if (!modal || !imgEl || !capEl || !imgItem || !imgItem.dataUrl) return;
+    imgEl.src = imgItem.dataUrl;
+    var meta = (imgItem.width && imgItem.height) ? (" (" + imgItem.width + "×" + imgItem.height + (imgItem.sizeKB ? (" · " + imgItem.sizeKB + " KB") : "") + ")") : "";
+    capEl.textContent = (imgItem.name || "Ảnh lỗi sai") + meta;
+    modal.classList.remove("hidden");
+  }
+
+  function compressPracticeImage(file){
+    return new Promise(function(resolve, reject){
+      if (!file || !file.type || file.type.indexOf("image/") !== 0){
+        reject(new Error("Chỉ hỗ trợ file ảnh."));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onerror = function(){ reject(new Error("Không đọc được file ảnh.")); };
+      reader.onload = function(){
+        var img = new Image();
+        img.onerror = function(){ reject(new Error("File ảnh bị lỗi hoặc không hỗ trợ.")); };
+        img.onload = function(){
+          var maxSide = 1200;
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          if (w > maxSide || h > maxSide){
+            if (w >= h){
+              h = Math.round(h * maxSide / w);
+              w = maxSide;
+            } else {
+              w = Math.round(w * maxSide / h);
+              h = maxSide;
+            }
+          }
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          var dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          var base64 = dataUrl.split(",")[1] || "";
+          resolve({
+            id: "img-" + Date.now() + "-" + Math.floor(Math.random() * 10000),
+            name: file.name || ("mistake-" + new Date().toLocaleTimeString("vi-VN") + ".jpg"),
+            dataUrl: dataUrl,
+            width: w,
+            height: h,
+            sizeKB: Math.max(1, Math.round((base64.length * 3) / 4 / 1024))
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function extractPasteImages(ev){
+    var cd = ev.clipboardData || window.clipboardData;
+    if (!cd) return [];
+    var files = [];
+    if (cd.items){
+      for (var i = 0; i < cd.items.length; i++){
+        var it = cd.items[i];
+        if (it.kind === "file" && it.type && it.type.indexOf("image/") === 0){
+          var f = it.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+    } else if (cd.files){
+      for (var j = 0; j < cd.files.length; j++){
+        if (cd.files[j].type && cd.files[j].type.indexOf("image/") === 0){
+          files.push(cd.files[j]);
+        }
+      }
+    }
+    return files;
+  }
+
+  function appendImagesToMistake(item, files, onDone){
+    var arr = Array.prototype.slice.call(files || []).filter(function(f){
+      return f && f.type && f.type.indexOf("image/") === 0;
+    });
+    if (!arr.length) return;
+    if (!Array.isArray(item.images)) item.images = [];
+    var room = MAX_IMAGES_PER_QUESTION - item.images.length;
+    if (room <= 0){
+      window.alert("Tối đa " + MAX_IMAGES_PER_QUESTION + " ảnh cho mỗi câu sai.");
+      return;
+    }
+    Promise.all(arr.slice(0, room).map(compressPracticeImage)).then(function(items){
+      item.images = item.images.concat(items);
+      if (typeof onDone === "function") onDone();
+    }).catch(function(err){
+      window.alert(err && err.message ? err.message : "Không thể xử lý ảnh.");
+    });
+  }
+
+  function renderErrDetails(){
+    syncErrDetails();
+    var section = document.getElementById("errDetailsSection");
+    var box = document.getElementById("errDetailsBox");
+    var ordered = getAllErrorNames().filter(function(e){ return (selErr[e] || 0) > 0; });
+
+    if (!ordered.length){
+      section.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    section.classList.remove("hidden");
+    box.innerHTML = "";
+
+    ordered.forEach(function(errName){
+      var items = selErrDetails[errName] || [];
+      var grp = document.createElement("div");
+      grp.className = "err-group";
+
+      var head = document.createElement("div");
+      head.className = "err-group-head";
+
+      var title = document.createElement("div");
+      title.className = "err-group-title";
+      var nameSpan = document.createElement("span");
+      nameSpan.textContent = errName;
+      var cntBadge = document.createElement("span");
+      cntBadge.className = "badge pink";
+      cntBadge.textContent = items.length + " câu sai";
+      title.appendChild(nameSpan);
+      title.appendChild(cntBadge);
+
+      var addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "btn ghost xs";
+      addBtn.textContent = "+ Thêm câu";
+      addBtn.addEventListener("click", function(){
+        selErr[errName] = (selErr[errName] || 0) + 1;
+        renderChips();
+        renderErrDetails();
+      });
+
+      head.appendChild(title);
+      head.appendChild(addBtn);
+      grp.appendChild(head);
+
+      items.forEach(function(item, qIdx){
+        var card = document.createElement("div");
+        card.className = "err-q-item";
+
+        var top = document.createElement("div");
+        top.className = "err-q-top";
+
+        var numBadge = document.createElement("span");
+        numBadge.className = "err-q-num";
+        numBadge.textContent = "Câu sai #" + (qIdx + 1);
+
+        var qInput = document.createElement("input");
+        qInput.type = "text";
+        qInput.className = "err-q-label";
+        qInput.placeholder = "Số câu / vị trí (VD: Câu 14 · Part 2)";
+        qInput.value = item.question || "";
+        qInput.addEventListener("input", function(){
+          item.question = this.value;
+        });
+
+        var rmQ = document.createElement("button");
+        rmQ.type = "button";
+        rmQ.className = "btn danger xs";
+        rmQ.textContent = "Xóa câu";
+        rmQ.addEventListener("click", function(){
+          items.splice(qIdx, 1);
+          if (items.length <= 0){
+            delete selErr[errName];
+            delete selErrDetails[errName];
+          } else {
+            selErr[errName] = items.length;
+          }
+          renderChips();
+          renderErrDetails();
+        });
+
+        top.appendChild(numBadge);
+        top.appendChild(qInput);
+        top.appendChild(rmQ);
+        card.appendChild(top);
+
+        var ta = document.createElement("textarea");
+        ta.rows = 2;
+        ta.className = "err-q-note";
+        ta.placeholder = "Ghi chú lỗi cụ thể (VD: Nghe nhầm số 15 thành 50, đáp án đúng là...) — hoặc bấm Ctrl+V để dán ảnh";
+        ta.value = item.text || "";
+        ta.addEventListener("input", function(){
+          item.text = this.value;
+        });
+        ta.addEventListener("paste", function(ev){
+          var imgs = extractPasteImages(ev);
+          if (imgs.length){
+            ev.preventDefault();
+            appendImagesToMistake(item, imgs, renderErrDetails);
+          }
+        });
+        card.appendChild(ta);
+
+        var dz = document.createElement("div");
+        dz.className = "img-dropzone err-q-dropzone";
+        dz.tabIndex = 0;
+
+        var dzHead = document.createElement("div");
+        dzHead.className = "img-dz-head";
+        var dzTitle = document.createElement("span");
+        dzTitle.className = "img-dz-title";
+        dzTitle.textContent = "📷 Hình ảnh cho câu này" + (item.images && item.images.length ? (" (" + item.images.length + "/" + MAX_IMAGES_PER_QUESTION + ")") : "");
+
+        var dzActions = document.createElement("div");
+        dzActions.className = "img-dz-actions";
+        var fileLabel = document.createElement("label");
+        fileLabel.className = "btn ghost xs";
+        fileLabel.style.cssText = "display:inline-flex; align-items:center; cursor:pointer";
+        fileLabel.appendChild(document.createTextNode("+ Chọn ảnh"));
+        var fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = "image/*";
+        fileInput.multiple = true;
+        fileInput.className = "hidden";
+        fileInput.addEventListener("change", function(){
+          if (this.files && this.files.length){
+            appendImagesToMistake(item, this.files, renderErrDetails);
+          }
+          this.value = "";
+        });
+        fileLabel.appendChild(fileInput);
+        dzActions.appendChild(fileLabel);
+        dzHead.appendChild(dzTitle);
+        dzHead.appendChild(dzActions);
+        dz.appendChild(dzHead);
+
+        var dzHint = document.createElement("div");
+        dzHint.className = "img-dz-hint";
+        dzHint.textContent = "Bấm chọn ảnh, kéo thả file ảnh, hoặc bấm vào đây rồi Ctrl+V để dán ảnh chụp câu hỏi/transcript.";
+        dz.appendChild(dzHint);
+
+        dz.addEventListener("paste", function(ev){
+          var imgs = extractPasteImages(ev);
+          if (imgs.length){
+            ev.preventDefault();
+            appendImagesToMistake(item, imgs, renderErrDetails);
+          }
+        });
+        dz.addEventListener("dragover", function(ev){
+          ev.preventDefault();
+          dz.classList.add("dragover");
+        });
+        dz.addEventListener("dragleave", function(){
+          dz.classList.remove("dragover");
+        });
+        dz.addEventListener("drop", function(ev){
+          ev.preventDefault();
+          dz.classList.remove("dragover");
+          if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length){
+            appendImagesToMistake(item, ev.dataTransfer.files, renderErrDetails);
+          }
+        });
+
+        if (item.images && item.images.length){
+          var grid = document.createElement("div");
+          grid.className = "img-preview-grid";
+          item.images.forEach(function(imgObj, imgIdx){
+            var thumb = document.createElement("div");
+            thumb.className = "img-thumb";
+
+            var im = document.createElement("img");
+            im.src = imgObj.dataUrl;
+            im.alt = imgObj.name || "Ảnh lỗi sai";
+            im.title = "Bấm để phóng to ảnh";
+            im.addEventListener("click", function(){ openPracticeLightbox(imgObj); });
+
+            var rmImg = document.createElement("button");
+            rmImg.type = "button";
+            rmImg.className = "img-rm";
+            rmImg.textContent = "✕";
+            rmImg.title = "Xóa ảnh này";
+            rmImg.addEventListener("click", function(){
+              item.images.splice(imgIdx, 1);
+              renderErrDetails();
+            });
+
+            var meta = document.createElement("div");
+            meta.className = "img-meta";
+            meta.textContent = (imgObj.width && imgObj.height) ? (imgObj.width + "×" + imgObj.height + " · " + imgObj.sizeKB + "KB") : (imgObj.name || "Ảnh");
+
+            thumb.appendChild(im);
+            thumb.appendChild(rmImg);
+            thumb.appendChild(meta);
+            grid.appendChild(thumb);
+          });
+          dz.appendChild(grid);
+        }
+
+        card.appendChild(dz);
+        grp.appendChild(card);
+      });
+
+      box.appendChild(grp);
+    });
+  }
+
   function renderChips(){
     var qc = document.getElementById("qTypeChips");
     qc.innerHTML = "";
@@ -292,7 +654,7 @@
 
     var ec = document.getElementById("errChips");
     ec.innerHTML = "";
-    DATA.ERRORS[skill].concat(state.customErrors[skill] || []).forEach(function(e){
+    getAllErrorNames().forEach(function(e){
       var b = document.createElement("button");
       b.type = "button";
       b.className = "chip";
@@ -314,6 +676,7 @@
           selErr[e] = (selErr[e] || 0) + 1;
         }
         renderChips();
+        renderErrDetails();
         updateErrAssigned();
       });
       b.addEventListener("contextmenu", function(ev){
@@ -321,6 +684,7 @@
         selErr[e] = Math.max(0, (selErr[e] || 0) - 1);
         if (!selErr[e]) delete selErr[e];
         renderChips();
+        renderErrDetails();
         updateErrAssigned();
       });
       ec.appendChild(b);
@@ -328,15 +692,80 @@
     updateErrAssigned();
   }
 
+  function updatePracticeFormModeUI(){
+    var isEditing = Boolean(editingPracticeId);
+    document.getElementById("practiceTitle").textContent = (isEditing ? "Chỉnh sửa bài " : "Ghi bài ") + skill;
+    document.getElementById("savePracticeBtn").textContent = isEditing ? "Cập nhật bài luyện" : "Lưu bài luyện";
+    document.getElementById("cancelEditPractice").classList.toggle("hidden", !isEditing);
+  }
+
+  function clearPracticeFormFields(){
+    document.getElementById("practiceForm").reset();
+    selQ = {};
+    selErr = {};
+    selErrDetails = {};
+    editingPracticeId = null;
+    document.getElementById("pDate").value = STORAGE.todayStr();
+    updateBandHint();
+    updatePracticeFormModeUI();
+    renderChips();
+    renderErrDetails();
+    renderPracticeList();
+  }
+
+  function startEditPractice(idx){
+    var list = state.practice[skill] || [];
+    var e = list[idx];
+    if (!e) return;
+    if (!e.id){
+      e.id = "pr-" + Date.now() + "-" + idx;
+    }
+    editingPracticeId = e.id;
+
+    document.getElementById("pName").value = e.name || "";
+    document.getElementById("pLink").value = e.link || "";
+    document.getElementById("pCorrect").value = e.correct != null ? e.correct : "";
+    document.getElementById("pDate").value = e.date || STORAGE.todayStr();
+    document.getElementById("pNote").value = e.note || "";
+
+    selQ = {};
+    (e.qtypes || []).forEach(function(q){ selQ[q] = true; });
+
+    selErr = JSON.parse(JSON.stringify(e.errors || {}));
+    selErrDetails = {};
+    var srcDetails = e.errorDetails || {};
+    Object.keys(srcDetails).forEach(function(k){
+      if (Array.isArray(srcDetails[k])){
+        selErrDetails[k] = srcDetails[k].map(cloneErrItem);
+      }
+    });
+
+    updateBandHint();
+    updatePracticeFormModeUI();
+    renderChips();
+    renderErrDetails();
+    renderPracticeList();
+
+    var card = document.getElementById("practiceCard");
+    if (card && card.scrollIntoView){
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    document.getElementById("pName").focus();
+  }
+
   function setSkill(s){
     skill = s;
     selQ = {};
     selErr = {};
+    selErrDetails = {};
+    editingPracticeId = null;
     document.getElementById("segListening").setAttribute("aria-pressed", s === "Listening" ? "true" : "false");
     document.getElementById("segReading").setAttribute("aria-pressed", s === "Reading" ? "true" : "false");
-    document.getElementById("practiceTitle").textContent = "Ghi bài " + s;
     document.getElementById("listTitle").textContent = "Các bài " + s + " đã ghi";
+    updatePracticeFormModeUI();
+    updateBandHint();
     renderChips();
+    renderErrDetails();
     renderPracticeList();
   }
 
@@ -383,7 +812,7 @@
     list.forEach(function(e, idx){
       var errs = Object.keys(e.errors || {}).map(function(k){ return esc(k) + " ×" + e.errors[k]; }).join(" · ");
       var div = document.createElement("div");
-      div.className = "entry";
+      div.className = "entry" + (editingPracticeId && e.id === editingPracticeId ? " editing" : "");
       div.innerHTML =
         '<div class="e-top"><span class="e-name">' + esc(e.name) + '</span>' +
         '<span class="e-score">' + e.correct + "/40 · Band ≈ " + Number(e.band).toFixed(1) + "</span></div>" +
@@ -392,14 +821,109 @@
         (errs ? '<div class="e-errs">Lỗi: ' + errs + "</div>" : "") +
         (e.note ? '<div class="e-errs">Ghi chú: ' + esc(e.note) + "</div>" : "");
 
+      var detailsObj = e.errorDetails || {};
+      var detailGroups = Object.keys(detailsObj).map(function(errName){
+        var rawItems = Array.isArray(detailsObj[errName]) ? detailsObj[errName] : [];
+        var nonEmpty = [];
+        rawItems.forEach(function(it, qIdx){
+          var hasContent = Boolean((it.question && it.question.trim()) || (it.text && it.text.trim()) || (it.images && it.images.length));
+          if (hasContent){
+            nonEmpty.push({ index: qIdx + 1, item: it });
+          }
+        });
+        return { errName: errName, total: rawItems.length, items: nonEmpty };
+      }).filter(function(g){ return g.items.length > 0; });
+
+      if (detailGroups.length){
+        var qDetailCount = 0;
+        var imgCount = 0;
+        detailGroups.forEach(function(g){
+          qDetailCount += g.items.length;
+          g.items.forEach(function(entryItem){
+            imgCount += (entryItem.item.images ? entryItem.item.images.length : 0);
+          });
+        });
+
+        var fold = document.createElement("details");
+        fold.className = "fold practice-err-fold";
+        fold.open = true;
+
+        var summary = document.createElement("summary");
+        summary.textContent = "Chi tiết các câu sai (" + qDetailCount + " câu có ghi chú" + (imgCount ? (" · " + imgCount + " ảnh") : "") + ")";
+        fold.appendChild(summary);
+
+        detailGroups.forEach(function(g){
+          var gDiv = document.createElement("div");
+          gDiv.className = "practice-err-group";
+
+          var gTitle = document.createElement("div");
+          gTitle.className = "practice-err-gtitle";
+          gTitle.textContent = g.errName + " (" + g.total + " câu)";
+          gDiv.appendChild(gTitle);
+
+          g.items.forEach(function(entryItem){
+            var it = entryItem.item;
+            var qBox = document.createElement("div");
+            qBox.className = "practice-err-q";
+
+            var qHead = document.createElement("div");
+            qHead.className = "practice-err-qhead";
+            qHead.textContent = "Câu #" + entryItem.index + (it.question && it.question.trim() ? (" · " + it.question.trim()) : "");
+            qBox.appendChild(qHead);
+
+            if (it.text && it.text.trim()){
+              var qText = document.createElement("div");
+              qText.className = "practice-err-qtext";
+              qText.textContent = it.text.trim();
+              qBox.appendChild(qText);
+            }
+
+            if (it.images && it.images.length){
+              var imgRow = document.createElement("div");
+              imgRow.className = "practice-img-row";
+              it.images.forEach(function(imgObj){
+                if (!imgObj || !imgObj.dataUrl) return;
+                var im = document.createElement("img");
+                im.className = "practice-img-thumb";
+                im.src = imgObj.dataUrl;
+                im.alt = imgObj.name || "Ảnh câu sai";
+                im.title = "Bấm để phóng to ảnh";
+                im.addEventListener("click", function(){ openPracticeLightbox(imgObj); });
+                imgRow.appendChild(im);
+              });
+              qBox.appendChild(imgRow);
+            }
+
+            gDiv.appendChild(qBox);
+          });
+
+          fold.appendChild(gDiv);
+        });
+
+        div.appendChild(fold);
+      }
+
       var actions = document.createElement("div");
       actions.className = "e-actions";
+
+      var editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn ghost xs";
+      editBtn.textContent = "Sửa";
+      editBtn.addEventListener("click", function(){
+        startEditPractice(idx);
+      });
+      actions.appendChild(editBtn);
+
       var del = document.createElement("button");
       del.type = "button";
       del.className = "btn danger xs";
       del.textContent = "Xóa";
       del.addEventListener("click", function(){
-        state.practice[skill].splice(idx, 1);
+        var removed = state.practice[skill].splice(idx, 1)[0];
+        if (editingPracticeId && removed && removed.id === editingPracticeId){
+          clearPracticeFormFields();
+        }
         saveState();
         renderPracticeList();
         refreshAll();
@@ -712,12 +1236,7 @@
   document.getElementById("segListening").addEventListener("click", function(){ setSkill("Listening"); });
   document.getElementById("segReading").addEventListener("click", function(){ setSkill("Reading"); });
   document.getElementById("pCorrect").addEventListener("input", function(){
-    var v = this.value;
-    if (v === ""){
-      document.getElementById("bandHint").textContent = "Band quy đổi sẽ hiện ở đây khi bạn nhập số câu đúng.";
-    } else {
-      document.getElementById("bandHint").textContent = "Band " + skill + " quy đổi (Academic): ≈ " + bandFromRaw(skill, Number(v)).toFixed(1) + " · sai " + wrongCount() + " câu.";
-    }
+    updateBandHint();
     updateErrAssigned();
   });
   document.getElementById("addCustomErr").addEventListener("click", function(){
@@ -730,18 +1249,19 @@
     document.getElementById("pCustomErr").value = "";
     renderChips();
   });
-  document.getElementById("resetPractice").addEventListener("click", function(){
-    document.getElementById("practiceForm").reset();
-    selQ = {};
-    selErr = {};
-    setSkill(skill);
-    document.getElementById("pDate").value = STORAGE.todayStr();
-  });
+  document.getElementById("resetPractice").addEventListener("click", clearPracticeFormFields);
+  document.getElementById("cancelEditPractice").addEventListener("click", clearPracticeFormFields);
   document.getElementById("practiceForm").addEventListener("submit", function(ev){
     ev.preventDefault();
+    syncErrDetails();
     var correct = Number(document.getElementById("pCorrect").value);
-    var entry = {
-      id: "pr-" + Date.now(),
+    var savedDetails = {};
+    Object.keys(selErrDetails).forEach(function(k){
+      savedDetails[k] = (selErrDetails[k] || []).map(cloneErrItem);
+    });
+
+    var payload = {
+      id: editingPracticeId || ("pr-" + Date.now()),
       name: document.getElementById("pName").value.trim(),
       link: document.getElementById("pLink").value.trim(),
       correct: correct,
@@ -749,12 +1269,30 @@
       date: document.getElementById("pDate").value,
       qtypes: Object.keys(selQ).filter(function(k){ return selQ[k]; }),
       errors: JSON.parse(JSON.stringify(selErr)),
+      errorDetails: savedDetails,
       note: document.getElementById("pNote").value.trim()
     };
-    state.practice[skill].unshift(entry);
+
+    if (editingPracticeId){
+      var list = state.practice[skill];
+      var targetIdx = -1;
+      for (var i = 0; i < list.length; i++){
+        if (list[i] && list[i].id === editingPracticeId){
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx >= 0){
+        list[targetIdx] = payload;
+      } else {
+        list.unshift(payload);
+      }
+    } else {
+      state.practice[skill].unshift(payload);
+    }
+
     saveState();
-    document.getElementById("resetPractice").click();
-    renderPracticeList();
+    clearPracticeFormFields();
     refreshAll();
   });
 
