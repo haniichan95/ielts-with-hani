@@ -137,7 +137,7 @@
     return DATA.WEEK_DEFS.map(function(def){
       var done = weekDone(def.key);
       var goal = Math.max(0, Number(state.goalsWeek[def.key]) || 0);
-      var pct = goal > 0 ? Math.min(100, Math.round(done / goal * 100)) : 100;
+      var pct = goal > 0 ? Math.min(100, Math.round(done / goal * 100)) : 0;
       return {
         def: def,
         done: done,
