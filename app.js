@@ -2616,6 +2616,249 @@
     });
   }
 
+  /* =============== TỪ GẦN NGHĨA (trong tab Từ vựng) =============== */
+  var editingSynId = null;
+  var synReviewId = null;
+  var synReviewRevealed = false;
+  var synCollapsed = {};
+
+  function ensureSynonymNotes(){
+    if (!Array.isArray(state.synonymNotes)) state.synonymNotes = [];
+    return state.synonymNotes;
+  }
+  function setVocabSubtab(which){
+    document.querySelectorAll("[data-vocab-subtab]").forEach(function(btn){
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-vocab-subtab") === which ? "true" : "false");
+    });
+    document.getElementById("vocabWordsPanel").classList.toggle("hidden", which !== "words");
+    document.getElementById("vocabSynonymsPanel").classList.toggle("hidden", which !== "synonyms");
+  }
+  function synWordRowHtml(w){
+    w = w || {};
+    return '<div class="syn-word-row">' +
+      '<div class="syn-word-row-head"><b>Từ</b>' +
+      '<button type="button" class="btn ghost xs syn-remove-word">✕ Bỏ từ này</button></div>' +
+      '<div class="frow">' +
+        '<div><label class="fl">Từ / cụm từ</label><input type="text" class="syn-w-word" placeholder="VD: painstaking" value="' + esc(w.word || "") + '" /></div>' +
+        '<div><label class="fl">Sắc thái / nhấn mạnh</label><input type="text" class="syn-w-nuance" placeholder="VD: Nhấn mạnh sự kiên nhẫn, kỳ công" value="' + esc(w.nuance || "") + '" /></div>' +
+      '</div>' +
+      '<div class="frow">' +
+        '<div><label class="fl">Ví dụ (tiếng Anh)</label><input type="text" class="syn-w-example" placeholder="VD: Restoring the old painting was a painstaking process." value="' + esc(w.example || "") + '" /></div>' +
+        '<div><label class="fl">Dịch / giải thích (tiếng Việt)</label><input type="text" class="syn-w-translation" placeholder="VD: Việc phục chế bức tranh cổ là một quá trình cực kỳ tỉ mỉ và tốn công sức." value="' + esc(w.translation || "") + '" /></div>' +
+      '</div></div>';
+  }
+  function renderSynWordRows(words){
+    var box = document.getElementById("synWordRows");
+    box.innerHTML = (words && words.length ? words : [{}, {}]).map(synWordRowHtml).join("");
+    box.querySelectorAll(".syn-remove-word").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var rows = box.querySelectorAll(".syn-word-row");
+        if (rows.length <= 2){ setSynStatus("Một nhóm cần ít nhất 2 từ nhé.", ""); return; }
+        btn.closest(".syn-word-row").remove();
+      });
+    });
+  }
+  function readSynFormWords(){
+    return Array.prototype.map.call(document.querySelectorAll("#synWordRows .syn-word-row"), function(row){
+      return {
+        word: row.querySelector(".syn-w-word").value.trim(),
+        nuance: row.querySelector(".syn-w-nuance").value.trim(),
+        example: row.querySelector(".syn-w-example").value.trim(),
+        translation: row.querySelector(".syn-w-translation").value.trim()
+      };
+    }).filter(function(w){ return w.word; });
+  }
+  function setSynStatus(msg, kind){
+    var el = document.getElementById("synStatus");
+    el.textContent = msg || "";
+    el.className = "status-line" + (msg ? "" : " hidden") + (kind ? " " + kind : "");
+  }
+  function clearSynForm(){
+    editingSynId = null;
+    document.getElementById("synForm").reset();
+    renderSynWordRows(null);
+    document.getElementById("synTitle").textContent = "Thêm nhóm từ gần nghĩa";
+    document.getElementById("synSubmitBtn").textContent = "Lưu nhóm từ";
+    document.getElementById("synCancelEditBtn").classList.add("hidden");
+  }
+  function synNoteTitle(note){
+    return note.words.map(function(w){ return w.word; }).join(" ≈ ");
+  }
+  function synNoteDetailHtml(note){
+    var rows = note.words.map(function(w){
+      return '<div class="syn-detail-row"><b>' + esc(w.word) + '</b>' +
+        (w.nuance ? ' <span class="syn-nuance">— ' + esc(w.nuance) + '</span>' : "") +
+        (w.example ? '<div class="syn-example"><i>' + esc(w.example) + '</i></div>' : "") +
+        (w.translation ? '<div class="syn-translation">' + esc(w.translation) + '</div>' : "") +
+        '</div>';
+    }).join("");
+    return rows + (note.summary
+      ? '<div class="note-box syn-summary"><b>Tóm lại:</b> ' + esc(note.summary) + '</div>' : "");
+  }
+  function renderSynonymNotes(){
+    var notes = ensureSynonymNotes();
+    document.getElementById("synCount").textContent = notes.length + " nhóm";
+    var q = (document.getElementById("synSearch").value || "").trim().toLowerCase();
+    var shown = notes.filter(function(n){
+      if (!q) return true;
+      var hay = (synNoteTitle(n) + " " + (n.common || "") + " " + (n.summary || "") + " " +
+        n.words.map(function(w){ return w.word + " " + w.nuance + " " + w.example + " " + w.translation; }).join(" ")).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    var list = document.getElementById("synList");
+    if (!notes.length){
+      list.innerHTML = '<div class="syn-empty"><p><b>Chưa có nhóm từ gần nghĩa nào.</b></p>' +
+        '<p>Gặp hai từ trông giống nghĩa nhau mà dùng khác nhau, bạn ghi vào form trên: mỗi từ nhấn mạnh điều gì, một ví dụ, rồi chốt “Tóm lại”.</p>' +
+        '<button type="button" class="btn small" id="synExampleBtn">Thêm ví dụ painstaking ≈ thorough</button></div>';
+      document.getElementById("synExampleBtn").addEventListener("click", function(){
+        ensureSynonymNotes().unshift({
+          id: "syn-" + Date.now().toString(36),
+          createdAt: STORAGE.todayStr(),
+          common: "Đều chỉ sự kỹ lưỡng, cẩn thận — nhưng nhấn mạnh hai khía cạnh khác nhau, không phải lúc nào cũng thay thế được cho nhau.",
+          words: [
+            { word: "painstaking", nuance: "Nhấn mạnh sự kiên nhẫn, kỳ công, tốn nhiều công sức chăm chút từng chút một",
+              example: "Restoring the old painting was a painstaking process.",
+              translation: "Việc phục chế bức tranh cổ là một quá trình cực kỳ tỉ mỉ và tốn công sức." },
+            { word: "thorough", nuance: "Nhấn mạnh kiểm tra đầy đủ mọi phần, không bỏ sót gì; cũng khen người làm việc kỹ tính",
+              example: "The doctor gave him a thorough examination.",
+              translation: "Bác sĩ đã khám cho anh ấy một cách kỹ lưỡng, toàn diện." }
+          ],
+          summary: "Nếu một công việc đòi hỏi vừa kỹ vừa tốn nhiều công sức chăm chút từng chút một, bạn có thể dùng cả hai. Nhưng nếu chỉ muốn nói “kiểm tra kỹ, đầy đủ” hoặc khen một người làm việc kỹ tính, hãy chọn thorough."
+        });
+        saveState();
+        renderSynonymNotes();
+        setSynStatus("Đã thêm ví dụ painstaking ≈ thorough — bấm “Chỉnh sửa” để sửa theo ý bạn nhé.", "ok");
+      });
+      return;
+    }
+    if (!shown.length){
+      list.innerHTML = '<p class="sub" style="margin:0">Không tìm thấy nhóm nào khớp với “' + esc(q) + '”.</p>';
+      return;
+    }
+    list.innerHTML = shown.map(function(n){
+      var collapsed = Boolean(synCollapsed[n.id]);
+      return '<article class="syn-card" data-syn-id="' + esc(n.id) + '">' +
+        '<div class="syn-card-head">' +
+          '<button type="button" class="syn-card-title" data-syn-toggle aria-expanded="' + (collapsed ? "false" : "true") + '">' +
+            (collapsed ? "▸ " : "▾ ") + esc(synNoteTitle(n)) + '</button>' +
+          '<span class="syn-card-actions">' +
+            '<button type="button" class="btn ghost xs" data-syn-edit>Chỉnh sửa</button>' +
+            '<button type="button" class="btn danger xs" data-syn-del>Xóa</button>' +
+          '</span></div>' +
+        (n.common ? '<p class="syn-common">Điểm chung: ' + esc(n.common) + '</p>' : "") +
+        '<div class="syn-card-body' + (collapsed ? " hidden" : "") + '">' + synNoteDetailHtml(n) + '</div>' +
+        '</article>';
+    }).join("");
+    list.querySelectorAll("[data-syn-toggle]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.closest("[data-syn-id]").getAttribute("data-syn-id");
+        synCollapsed[id] = !synCollapsed[id];
+        renderSynonymNotes();
+      });
+    });
+    list.querySelectorAll("[data-syn-edit]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.closest("[data-syn-id]").getAttribute("data-syn-id");
+        var note = ensureSynonymNotes().filter(function(n){ return n.id === id; })[0];
+        if (!note) return;
+        editingSynId = note.id;
+        document.getElementById("synCommon").value = note.common || "";
+        document.getElementById("synSummary").value = note.summary || "";
+        renderSynWordRows(note.words);
+        document.getElementById("synTitle").textContent = "Chỉnh sửa: " + synNoteTitle(note);
+        document.getElementById("synSubmitBtn").textContent = "Lưu thay đổi";
+        document.getElementById("synCancelEditBtn").classList.remove("hidden");
+        document.getElementById("synForm").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    list.querySelectorAll("[data-syn-del]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.closest("[data-syn-id]").getAttribute("data-syn-id");
+        var note = ensureSynonymNotes().filter(function(n){ return n.id === id; })[0];
+        if (!note) return;
+        if (!window.confirm("Xóa nhóm “" + synNoteTitle(note) + "” nhé?")) return;
+        state.synonymNotes = ensureSynonymNotes().filter(function(n){ return n.id !== id; });
+        if (editingSynId === id) clearSynForm();
+        if (synReviewId === id){ synReviewId = null; synReviewRevealed = false; renderSynReview(); }
+        saveState();
+        renderSynonymNotes();
+      });
+    });
+  }
+  function renderSynReview(){
+    var box = document.getElementById("synReviewBox");
+    var notes = ensureSynonymNotes();
+    var note = notes.filter(function(n){ return n.id === synReviewId; })[0];
+    if (!note){
+      box.innerHTML = '<p class="sub" style="margin:0">' +
+        (notes.length ? "Chưa ôn nhóm nào — bấm nút trên nhé." : "Thêm ít nhất một nhóm từ ở form trên rồi ôn nhanh ở đây nhé.") + '</p>';
+      return;
+    }
+    box.innerHTML = '<div class="syn-review-card"><div class="syn-review-title">' + esc(synNoteTitle(note)) + '</div>' +
+      (note.common ? '<p class="syn-common">Điểm chung: ' + esc(note.common) + '</p>' : "") +
+      (synReviewRevealed
+        ? synNoteDetailHtml(note)
+        : '<p class="sub">Tự nhớ xem: mỗi từ nhấn mạnh điều gì, khi nào chọn từ nào?</p>' +
+          '<button type="button" class="btn small" id="synRevealBtn">Hiện phân biệt</button>') +
+      '</div>';
+    var reveal = document.getElementById("synRevealBtn");
+    if (reveal) reveal.addEventListener("click", function(){
+      synReviewRevealed = true;
+      renderSynReview();
+    });
+  }
+  function wireSynonymNotes(){
+    document.querySelectorAll("[data-vocab-subtab]").forEach(function(btn){
+      btn.addEventListener("click", function(){ setVocabSubtab(btn.getAttribute("data-vocab-subtab")); });
+    });
+    renderSynWordRows(null);
+    document.getElementById("synAddWordBtn").addEventListener("click", function(){
+      var words = readSynFormWords();
+      /* keep blank rows the user is still filling */
+      var total = document.querySelectorAll("#synWordRows .syn-word-row").length;
+      while (words.length < total) words.push({});
+      words.push({});
+      renderSynWordRows(words);
+    });
+    document.getElementById("synCancelEditBtn").addEventListener("click", function(){
+      clearSynForm();
+      setSynStatus("", "");
+    });
+    document.getElementById("synSearch").addEventListener("input", renderSynonymNotes);
+    document.getElementById("synReviewBtn").addEventListener("click", function(){
+      var notes = ensureSynonymNotes();
+      if (!notes.length){ renderSynReview(); return; }
+      var pool = notes.length > 1 ? notes.filter(function(n){ return n.id !== synReviewId; }) : notes;
+      synReviewId = pool[Math.floor(Math.random() * pool.length)].id;
+      synReviewRevealed = false;
+      renderSynReview();
+    });
+    document.getElementById("synForm").addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var words = readSynFormWords();
+      if (words.length < 2){ setSynStatus("Hãy nhập ít nhất 2 từ cho một nhóm nhé.", ""); return; }
+      var data = {
+        common: document.getElementById("synCommon").value.trim(),
+        words: words,
+        summary: document.getElementById("synSummary").value.trim()
+      };
+      if (editingSynId){
+        var note = ensureSynonymNotes().filter(function(n){ return n.id === editingSynId; })[0];
+        if (note){ note.common = data.common; note.words = data.words; note.summary = data.summary; }
+        setSynStatus("Đã lưu thay đổi cho nhóm " + words.map(function(w){ return w.word; }).join(" ≈ ") + ".", "ok");
+      } else {
+        ensureSynonymNotes().unshift(Object.assign(
+          { id: "syn-" + Date.now().toString(36), createdAt: STORAGE.todayStr() }, data));
+        setSynStatus("Đã lưu nhóm " + words.map(function(w){ return w.word; }).join(" ≈ ") + ".", "ok");
+      }
+      saveState();
+      clearSynForm();
+      renderSynonymNotes();
+    });
+    renderSynonymNotes();
+    renderSynReview();
+  }
+
   function renderAll(){
     closeVocabFolderPicker();
     if (editingVocabId && !state.vocab.some(function(v){ return v.id === editingVocabId; })){
@@ -2625,6 +2868,8 @@
     renderTopics();
     renderVocabList();
     renderExternalVocab();
+    renderSynonymNotes();
+    renderSynReview();
     showFlash(0);
     renderPracticeList();
     refreshAll();
@@ -2653,6 +2898,7 @@
     renderWeeklyCalendar();
   });
   function goToTab(tab, focusId){
+    if (tab === "vocab" && (focusId === "vWord" || focusId === "extLesson")) setVocabSubtab("words");
     var btn = document.querySelector('nav.tabs button[data-tab="' + tab + '"]');
     if (btn) btn.click();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3212,6 +3458,7 @@
   });
 
   setSkill("Listening");
+  wireSynonymNotes();
   renderAll();
   STORAGE.syncSmart(state).catch(function(){ /* badge updates automatically */ });
 })();

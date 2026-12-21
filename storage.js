@@ -42,6 +42,7 @@ window.HANI_STORAGE = (function(){
       ],
       vocab: [],
       vocabFolders: [],
+      synonymNotes: [],
       speakingLog: [],
       externalVocabLog: [],
       weeklyPlan: null,
@@ -74,6 +75,16 @@ window.HANI_STORAGE = (function(){
     if (!Array.isArray(s.topics)) s.topics = def.topics;
     if (!Array.isArray(s.vocab)) s.vocab = [];
     if (!Array.isArray(s.vocabFolders)) s.vocabFolders = [];
+    if (!Array.isArray(s.synonymNotes)) s.synonymNotes = [];
+    s.synonymNotes = s.synonymNotes.filter(function(n){ return n && typeof n === "object" && Array.isArray(n.words); }).map(function(n){
+      n.words = n.words.filter(function(w){ return w && typeof w === "object"; }).map(function(w){
+        return { word: String(w.word || ""), nuance: String(w.nuance || ""), example: String(w.example || ""), translation: String(w.translation || "") };
+      });
+      n.common = String(n.common || ""); n.summary = String(n.summary || "");
+      if (!n.id) n.id = "syn-" + Math.random().toString(36).slice(2, 10);
+      if (!n.createdAt) n.createdAt = todayStr();
+      return n;
+    });
     if (!Array.isArray(s.speakingLog)) s.speakingLog = [];
     if (!Array.isArray(s.externalVocabLog)) s.externalVocabLog = [];
     if (!Array.isArray(s.weeklyPlan) || s.weeklyPlan.length !== 7) s.weeklyPlan = null;

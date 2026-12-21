@@ -585,6 +585,11 @@
 
 <!-- ===================== VOCAB ===================== -->
 <section class="page" id="page-vocab" role="tabpanel">
+  <div class="seg vocab-subtabs" role="group" aria-label="Mục trong Từ vựng">
+    <button type="button" data-vocab-subtab="words" aria-pressed="true">📚 Từ vựng</button>
+    <button type="button" data-vocab-subtab="synonyms" aria-pressed="false">≈ Từ gần nghĩa</button>
+  </div>
+  <div id="vocabWordsPanel">
   <div class="card external-vocab-card">
     <h2>Học từ vựng bên ngoài — Forum Flash</h2>
     <p class="sub">Học xong một bài bên Forum Flash thì ghi nhanh ở đây, không cần nhập từng từ. Số từ sẽ tự cộng vào mục tiêu Từ vựng tuần trên dashboard. Từ nào lạ thì bạn vẫn take note ở phần thêm từ bên dưới như cũ.</p>
@@ -759,6 +764,55 @@
       <div id="savedSentences"></div>
     </div>
   </div>
+  </div><!-- /vocabWordsPanel -->
+
+  <div id="vocabSynonymsPanel" class="hidden">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 id="synTitle">Thêm nhóm từ gần nghĩa</h2>
+          <p class="sub">Ghi những từ trông gần nghĩa nhau nhưng sắc thái khác nhau — mỗi từ một dòng: nhấn mạnh gì, ví dụ và dịch/giải thích. Cuối cùng chốt “Tóm lại” để lần sau chọn đúng từ.</p>
+        </div>
+        <span class="badge pink" id="synCount">0 nhóm</span>
+      </div>
+      <p class="status-line hidden" id="synStatus" role="status"></p>
+      <form id="synForm">
+        <label class="fl" for="synCommon">Điểm chung (không bắt buộc)</label>
+        <input type="text" id="synCommon" placeholder="VD: Đều chỉ sự kỹ lưỡng, cẩn thận" />
+        <label class="fl">Các từ trong nhóm</label>
+        <div id="synWordRows"></div>
+        <button type="button" class="btn ghost small" id="synAddWordBtn" style="margin-top:10px">＋ Thêm từ</button>
+        <label class="fl" for="synSummary">Tóm lại / Khi nào dùng từ nào</label>
+        <textarea id="synSummary" rows="3" placeholder="VD: Việc vừa kỹ vừa tốn công sức chăm chút từng chút thì dùng cả hai được; chỉ nói kiểm tra kỹ, đầy đủ thì chọn thorough."></textarea>
+        <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap">
+          <button type="submit" class="btn small" id="synSubmitBtn">Lưu nhóm từ</button>
+          <button type="button" class="btn ghost small hidden" id="synCancelEditBtn">Hủy chỉnh sửa</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Ôn nhanh phân biệt</h2>
+          <p class="sub">Nhìn nhóm từ, tự nhớ sắc thái từng từ rồi bấm hiện để đối chiếu.</p>
+        </div>
+        <button type="button" class="btn small" id="synReviewBtn">🎲 Ôn nhanh một nhóm</button>
+      </div>
+      <div id="synReviewBox"><p class="sub" style="margin:0">Chưa ôn nhóm nào — bấm nút trên nhé.</p></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Nhóm từ đã ghi</h2>
+          <p class="sub">Mới nhất ở trên. Bấm vào tiêu đề để thu gọn / mở ra.</p>
+        </div>
+      </div>
+      <input type="search" id="synSearch" placeholder="Tìm theo từ, điểm chung hoặc tóm lại…" aria-label="Tìm nhóm từ gần nghĩa" />
+      <div id="synList" style="margin-top:14px"></div>
+    </div>
+  </div><!-- /vocabSynonymsPanel -->
 </section>
 
 <footer>IELTS with Hani — Tự động lưu cục bộ &amp; hỗ trợ đồng bộ Cloud (Supabase) + chấm Writing AI Gemini. Chúc Hani sớm chạm 8.0!</footer>

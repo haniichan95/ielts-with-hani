@@ -476,3 +476,27 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .chart-median{fill:none;stroke:var(--pink-deep);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
 .chart-dot{fill:#fff;stroke:var(--pink);stroke-width:2.4}
 .band-progress-note{margin:8px 0 0;font-size:.86rem;font-weight:700;color:var(--ink-soft);line-height:1.55}
+
+/* ------- từ gần nghĩa (trong tab Từ vựng) ------- */
+.vocab-subtabs{margin:0 0 16px}
+.vocab-subtabs button{flex:1 1 160px; padding:11px 16px; font-size:1rem}
+#vocabWordsPanel .card + .card{margin-top:18px}
+#vocabSynonymsPanel .card + .card{margin-top:18px}
+.syn-word-row{border:1.5px solid var(--line); background:var(--card-soft); border-radius:20px; padding:14px 16px; margin-top:12px}
+.syn-word-row-head{display:flex; justify-content:space-between; align-items:center; gap:10px}
+.syn-word-row label.fl{margin-top:10px}
+.syn-card{border:1.5px solid var(--line); background:var(--card-soft); border-radius:22px; padding:16px 18px; margin-top:12px}
+.syn-card-head{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
+.syn-card-title{border:none; background:transparent; cursor:pointer; font-family:"Baloo 2",sans-serif; font-weight:800; font-size:1.12rem; color:var(--pink-deep); text-align:left; padding:4px 0}
+.syn-card-actions{display:flex; gap:8px; flex-wrap:wrap}
+.syn-common{color:var(--ink-soft); font-weight:700; margin:8px 0 0; line-height:1.55}
+.syn-detail-row{margin-top:12px; line-height:1.6}
+.syn-detail-row > b{color:var(--pink-deep); font-size:1.02rem}
+.syn-nuance{font-weight:700}
+.syn-example{margin-top:3px}
+.syn-translation{color:var(--ink-soft); font-weight:600}
+.syn-summary{margin-top:14px; line-height:1.6}
+.syn-empty{border:1.5px dashed var(--pink); background:var(--pink-pale); border-radius:20px; padding:18px; line-height:1.6}
+.syn-empty p{margin:0 0 10px}
+.syn-review-card{border:1.5px solid var(--line); background:var(--card-soft); border-radius:22px; padding:18px}
+.syn-review-title{font-family:"Baloo 2",sans-serif; font-weight:800; font-size:1.3rem; color:var(--pink-deep)}
