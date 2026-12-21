@@ -229,18 +229,8 @@
         box.appendChild(stepperRow(d, state.goalsWeek, refreshWeeklyGoals));
       });
     });
-    renderDailyGoal();
   }
 
-  function renderDailyGoal(){
-    var ta = document.getElementById("dailyGoalText");
-    if (!ta) return;
-    var dateEl = document.getElementById("dailyGoalDate");
-    if (dateEl) dateEl.textContent = state.dailyDate || "";
-    if (document.activeElement !== ta && ta.value !== (state.dailyGoalText || "")){
-      ta.value = state.dailyGoalText || "";
-    }
-  }
 
   function formatWeekDate(date){
     return date.getDate() + "/" + (date.getMonth() + 1);
@@ -307,26 +297,6 @@
     box.appendChild(grid);
   }
 
-  function renderTodayPlan(){
-    var today = new Date();
-    var daysLeft = 7 - ((today.getDay() + 6) % 7);
-    var box = document.getElementById("todayPlan");
-    box.innerHTML = "";
-    var lines = [];
-    DATA.WEEK_DEFS.forEach(function(d){
-      var remain = Math.max(0, state.goalsWeek[d.key] - weekDone(d.key));
-      if (remain > 0){
-        lines.push("<b>" + esc(d.name) + ":</b> còn " + remain + " → khoảng " + Math.ceil(remain / daysLeft) + " mỗi ngày trong " + daysLeft + " ngày còn lại của tuần.");
-      }
-    });
-    if (!lines.length){
-      lines.push("Bạn đã hoàn thành mọi mục tiêu tuần — hôm nay cứ ôn nhẹ từ vựng và xem lại lỗi sai thôi.");
-    }
-    if (state.dailyGoalText && state.dailyGoalText.trim()){
-      lines.push("<b>Mục tiêu hôm nay của bạn:</b> " + esc(state.dailyGoalText.trim()));
-    }
-    box.innerHTML = lines.map(function(l){ return '<p style="margin:8px 0;font-weight:600">' + l + "</p>"; }).join("");
-  }
 
   function renderStats(){
     document.getElementById("stSessions").textContent = state.practice.Listening.length + state.practice.Reading.length;
@@ -344,8 +314,6 @@
     renderWeekProgress();
     renderWeeklyCalendar();
     renderWeeklyHistory();
-    renderTodayPlan();
-    renderDailyGoal();
     renderStats();
   }
 
@@ -2585,12 +2553,6 @@
     if (willOpen) editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
-  /* Daily goal (self-written) */
-  document.getElementById("dailyGoalText").addEventListener("input", function(){
-    state.dailyGoalText = this.value;
-    saveState();
-    renderTodayPlan();
-  });
 
   /* Vocab events */
   document.getElementById("vocabForm").addEventListener("submit", function(ev){
