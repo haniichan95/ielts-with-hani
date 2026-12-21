@@ -583,7 +583,8 @@
     <div class="seg" role="group" aria-label="Chế độ ôn">
       <button data-mode="flash" aria-pressed="true">Flashcard</button>
       <button data-mode="fill" aria-pressed="false">Điền từ theo ngữ cảnh</button>
-      <button data-mode="translate" aria-pressed="false">Dịch câu / đặt câu</button>
+      <button data-mode="translate" aria-pressed="false">Dịch câu</button>
+      <button data-mode="sentence" aria-pressed="false">Đặt câu</button>
     </div>
 
     <div id="modeFlash">
@@ -611,15 +612,36 @@
     </div>
 
     <div id="modeTranslate" class="hidden">
-      <p class="hint" style="margin-top:0">Luyện dịch hoặc đặt câu với từ vựng đã lưu, rồi mở đáp án mẫu để đối chiếu.</p>
+      <p class="hint" style="margin-top:0">Câu tiếng Việt được soạn quanh một từ trong folder/list đang chọn để bạn recall và dùng đúng từ đó khi dịch. Nếu đã nhập Gemini key ở tab Writing, AI sẽ soạn câu mới và kiểm tra bản dịch; câu đã soạn được lưu lại theo từng từ.</p>
       <div class="note-box" id="trSentence">Thêm từ vựng trước, câu dịch sẽ được soạn theo từ của bạn.</div>
+      <p class="status-line hidden" id="trStatus" role="status"></p>
       <label class="fl" for="trInput">Bản dịch của bạn</label>
-      <textarea id="trInput" rows="3" placeholder="Dịch câu trên sang tiếng Anh…"></textarea>
+      <textarea id="trInput" rows="3" placeholder="Dịch câu trên sang tiếng Anh, nhớ dùng từ mục tiêu…"></textarea>
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px">
-        <button type="button" class="btn small" id="trNew">Câu dịch khác</button>
+        <button type="button" class="btn small" id="trCheck">Lưu &amp; kiểm tra bằng AI</button>
+        <button type="button" class="btn ghost small" id="trHint">Gợi ý từ mục tiêu</button>
         <button type="button" class="btn ghost small" id="trShow">Xem đáp án mẫu</button>
+        <button type="button" class="btn ghost small" id="trRegenerate">Soạn câu khác cho từ này</button>
+        <button type="button" class="btn ghost small" id="trNew">Từ tiếp theo</button>
       </div>
       <div class="rewrite-box hidden" id="trAnswer"></div>
+      <div class="rewrite-box hidden" id="trFeedback"></div>
+    </div>
+
+    <div id="modeSentence" class="hidden">
+      <p class="hint" style="margin-top:0">Đặt câu với từ trong folder/list đang chọn. Câu của bạn được lưu theo từng từ; bấm kiểm tra để AI nhận xét ngữ pháp, ngữ nghĩa/cách dùng từ và đưa câu sửa tự nhiên hơn.</p>
+      <div class="note-box" id="sentencePrompt">Thêm từ vựng trước để luyện đặt câu.</div>
+      <label class="fl" for="sentenceInput">Câu của bạn</label>
+      <textarea id="sentenceInput" rows="3" placeholder="Viết một câu tiếng Anh dùng từ mục tiêu…"></textarea>
+      <p class="status-line hidden" id="sentenceStatus" role="status"></p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px">
+        <button type="button" class="btn small" id="sentenceCheck">Lưu &amp; kiểm tra bằng AI</button>
+        <button type="button" class="btn ghost small" id="sentenceSave">Chỉ lưu câu</button>
+        <button type="button" class="btn ghost small" id="sentenceNext">Từ khác</button>
+      </div>
+      <div class="rewrite-box hidden" id="sentenceFeedback"></div>
+      <h3 style="margin:20px 0 8px; font-family:'Baloo 2',sans-serif; color:var(--pink-deep)">Câu đã lưu cho từ này</h3>
+      <div id="savedSentences"></div>
     </div>
   </div>
 </section>

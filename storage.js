@@ -88,6 +88,9 @@ window.HANI_STORAGE = (function(){
         return true;
       });
       item.folder = item.folders[0] || "";
+      if (!Array.isArray(item.sentences)) item.sentences = [];
+      if (!Array.isArray(item.translationPrompts)) item.translationPrompts = [];
+      if (!Array.isArray(item.translationAttempts)) item.translationAttempts = [];
       item.folders.forEach(function(name){
         var key = name.toLowerCase();
         if (!folderNames[key]){

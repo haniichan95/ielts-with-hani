@@ -1039,6 +1039,11 @@
   var deleteVocabFolderArmedFor = null;
   var vocabFolderPickerOpen = false;
   var vocabFolderPickerSelections = {};
+  var sentenceIdx = 0;
+  var trVocabId = null;
+  var trPrompt = null;
+  var trRequestToken = 0;
+  var sentenceVocabId = null;
 
 
   function normalizeVocabFolderName(name){
@@ -1297,7 +1302,10 @@
     renderVocabList();
     showFlash(0);
     newFill();
-    newTranslation();
+    trIdx = 0;
+    sentenceIdx = 0;
+    newTranslation(false);
+    renderSentencePractice(false);
   }
 
   function addVocabItem(item){
@@ -1527,23 +1535,390 @@
     document.getElementById("fillInput").value = "";
   }
 
-  function newTranslation(){
+  function ensureVocabPracticeArrays(v){
+    if (!Array.isArray(v.sentences)) v.sentences = [];
+    if (!Array.isArray(v.translationPrompts)) v.translationPrompts = [];
+    if (!Array.isArray(v.translationAttempts)) v.translationAttempts = [];
+    return v;
+  }
+
+  function getVocabAiKey(){
+    var input = document.getElementById("gemKey");
+    return (input && input.value.trim()) || STORAGE.getGeminiKey() || "";
+  }
+
+  function parseVocabAiJson(raw){
+    var text = String(raw || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    var start = text.indexOf("{");
+    var end = text.lastIndexOf("}");
+    if (start >= 0 && end > start) text = text.slice(start, end + 1);
+    return JSON.parse(text);
+  }
+
+  function callVocabGeminiJson(prompt){
+    var key = getVocabAiKey();
+    if (!key) return Promise.reject(new Error("Chưa có Gemini API key. Hãy dán key ở tab Writing trước nhé."));
+    var selected = document.getElementById("gemModel") ? document.getElementById("gemModel").value : "";
+    var models = [];
+    [selected, "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash"].forEach(function(model){
+      if (model && models.indexOf(model) < 0) models.push(model);
+    });
+    function attempt(index){
+      if (index >= models.length) return Promise.reject(new Error("Gemini đang bận hoặc hết quota miễn phí. Bạn thử lại sau nhé."));
+      var controller = window.AbortController ? new AbortController() : null;
+      var timer = controller ? setTimeout(function(){ controller.abort(); }, 30000) : null;
+      return fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(models[index]) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.25, maxOutputTokens: 1400, responseMimeType: "application/json" }
+        })
+      }).then(function(r){
+        if (timer) clearTimeout(timer);
+        if (!r.ok){
+          return r.text().then(function(t){
+            var err = new Error("HTTP " + r.status + " " + t.slice(0, 160));
+            err.status = r.status;
+            throw err;
+          });
+        }
+        return r.json();
+      }).then(function(data){
+        var parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+        var raw = parts.map(function(part){ return part.text || ""; }).join("").trim();
+        if (!raw) throw new Error("Gemini không trả về nội dung.");
+        var parsed = parseVocabAiJson(raw);
+        parsed._model = models[index];
+        return parsed;
+      }).catch(function(err){
+        if (timer) clearTimeout(timer);
+        var retryable = !err.status || [404, 429, 500, 502, 503, 504].indexOf(err.status) >= 0 || err.name === "AbortError" || err instanceof SyntaxError;
+        if (retryable && index + 1 < models.length) return attempt(index + 1);
+        throw err;
+      });
+    }
+    return attempt(0);
+  }
+
+  function vocabTargetUsed(text, v){
+    var haystack = " " + String(text || "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ") + " ";
+    var target = String(v.word || "").toLowerCase().trim();
+    if (!target) return false;
+    if (haystack.indexOf(" " + target + " ") >= 0) return true;
+    var first = target.split(/\s+/)[0];
+    return new RegExp("\\b" + first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(s|es|ed|ing|ly)?\\b", "i").test(text || "");
+  }
+
+  function setPracticeStatus(id, message, cls){
+    var el = document.getElementById(id);
+    el.textContent = message || "";
+    el.className = "status-line" + (cls ? " " + cls : "") + (message ? "" : " hidden");
+  }
+
+  function fallbackTranslationPrompt(v){
+    return {
+      id: "fallback-" + v.id,
+      vi: "Hãy dịch ý sau sang tiếng Anh bằng một câu tự nhiên về chủ đề " + (v.topic || v.skill || "IELTS") + ", trong đó có ý “" + v.meaning + "”.",
+      en: v.example || ("Use “" + v.word + "” in a natural sentence about " + (v.topic || v.skill || "this topic") + "."),
+      hint: "Từ mục tiêu: " + v.word + (v.pos ? " (" + v.pos + ")" : "") + " — " + v.meaning,
+      source: "fallback"
+    };
+  }
+
+  function renderTranslationPrompt(v, prompt){
+    trVocabId = v ? v.id : null;
+    trPrompt = prompt || null;
+    var box = document.getElementById("trSentence");
     var ans = document.getElementById("trAnswer");
     ans.classList.add("hidden");
-    ans.textContent = "";
-    document.getElementById("trInput").value = "";
-    var review = getReviewVocab();
-    var v = review.length ? review[Math.min(flashIdx, review.length - 1)] : null;
-    if (v && v.example){
-      document.getElementById("trSentence").innerHTML = "Đặt / dịch sang tiếng Anh câu chứa từ <b>" + esc(v.word) + "</b>:<br>“" +
-        "Hãy dùng từ «" + esc(v.word) + "» (" + esc(v.meaning) + ") trong một câu về chủ đề " + esc(v.topic || v.skill) + ", rồi đối chiếu với câu ví dụ mẫu bên dưới.”";
-      ans.textContent = "Đáp án mẫu: " + v.example;
+    ans.textContent = prompt ? "Đáp án mẫu: " + prompt.en : "";
+    if (!v || !prompt){
+      box.textContent = state.vocab.length ? "Folder/list đang chọn chưa có từ nào. Hãy chọn folder khác hoặc thêm từ vào folder này." : "Thêm từ vựng trước, câu dịch sẽ được soạn theo từ của bạn.";
       return;
     }
-    var item = DATA.TR_BANK[trIdx % DATA.TR_BANK.length];
-    trIdx++;
-    document.getElementById("trSentence").innerHTML = "Dịch câu sau sang tiếng Anh:<br>“" + esc(item.vi) + "”";
-    ans.textContent = "Đáp án mẫu: " + item.en;
+    box.innerHTML =
+      '<div style="font-size:.85rem;font-weight:900;color:var(--pink-deep);margin-bottom:6px">Từ mục tiêu trong ' + esc(vocabFolderLabel()) + ' · ' + esc(v.skill) + (v.topic ? " · " + esc(v.topic) : "") + '</div>' +
+      '<div>Dịch câu sau sang tiếng Anh:</div><div style="margin-top:6px">“' + esc(prompt.vi) + '”</div>' +
+      '<div style="margin-top:8px;font-size:.88rem;color:var(--ink-soft)">Recall từ có nghĩa là “' + esc(v.meaning) + '” và dùng từ đó trong bản dịch.</div>';
+  }
+
+  function generateTranslationPrompt(v, token){
+    ensureVocabPracticeArrays(v);
+    var previous = v.translationPrompts.map(function(p){ return p.vi; }).slice(0, 8);
+    var prompt =
+      "Bạn là giáo viên IELTS. Hãy soạn MỘT câu tiếng Việt tự nhiên để học viên dịch sang tiếng Anh và bắt buộc phải recall/dùng từ mục tiêu.\n" +
+      "Từ mục tiêu: " + v.word + "\nTừ loại: " + (v.pos || "không rõ") + "\nNghĩa: " + v.meaning + "\nKỹ năng: " + v.skill + "\nChủ đề: " + (v.topic || "IELTS") + "\nCâu ví dụ sẵn có: " + (v.example || "không có") + "\n" +
+      "Yêu cầu:\n" +
+      "- Câu tiếng Việt phải chứa ý/ngữ cảnh của nghĩa trên, không chứa từ tiếng Anh mục tiêu.\n" +
+      "- Câu đủ cụ thể để bản dịch tự nhiên cần dùng từ mục tiêu hoặc dạng biến đổi đúng của nó.\n" +
+      "- Độ khó khoảng IELTS Band 7.0-8.0, một câu duy nhất, không quá dài.\n" +
+      "- Không lặp các câu đã dùng: " + JSON.stringify(previous) + "\n" +
+      "Chỉ trả JSON đúng dạng: {\"vi\":\"câu tiếng Việt\",\"en\":\"bản dịch mẫu tiếng Anh có dùng từ mục tiêu\",\"hint\":\"gợi ý ngắn bằng tiếng Việt, không lộ đáp án hoàn chỉnh\"}";
+    setPracticeStatus("trStatus", "AI đang soạn câu dịch quanh từ “" + v.word + "”…", "");
+    return callVocabGeminiJson(prompt).then(function(parsed){
+      if (token !== trRequestToken) return;
+      if (!parsed.vi || !parsed.en) throw new Error("AI trả về câu dịch chưa đầy đủ.");
+      var item = {
+        id: "trp-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        vi: String(parsed.vi).trim(),
+        en: String(parsed.en).trim(),
+        hint: String(parsed.hint || ("Từ mục tiêu: " + v.word + " — " + v.meaning)).trim(),
+        source: "gemini",
+        model: parsed._model || "",
+        createdAt: new Date().toISOString()
+      };
+      v.translationPrompts.unshift(item);
+      v.translationPrompts = v.translationPrompts.slice(0, 12);
+      saveState();
+      renderTranslationPrompt(v, item);
+      setPracticeStatus("trStatus", "Đã soạn câu mới quanh từ “" + v.word + "” và lưu lại cho lần ôn sau.", "ok");
+    }).catch(function(err){
+      if (token !== trRequestToken) return;
+      var stored = v.translationPrompts[0];
+      renderTranslationPrompt(v, stored || fallbackTranslationPrompt(v));
+      setPracticeStatus("trStatus", "Chưa soạn được câu bằng AI (" + err.message + ") Mình đang dùng câu/ý dịch dự phòng vẫn gắn với từ “" + v.word + "”.", "bad");
+    });
+  }
+
+  function newTranslation(advance){
+    var review = getReviewVocab();
+    document.getElementById("trInput").value = "";
+    document.getElementById("trFeedback").classList.add("hidden");
+    document.getElementById("trFeedback").textContent = "";
+    trRequestToken++;
+    if (!review.length){
+      renderTranslationPrompt(null, null);
+      setPracticeStatus("trStatus", "", "");
+      return;
+    }
+    if (advance) trIdx++;
+    trIdx = ((trIdx % review.length) + review.length) % review.length;
+    var v = ensureVocabPracticeArrays(review[trIdx]);
+    var stored = v.translationPrompts[0];
+    renderTranslationPrompt(v, stored || fallbackTranslationPrompt(v));
+    if (getVocabAiKey() && (advance || !stored)){
+      generateTranslationPrompt(v, trRequestToken);
+    } else if (!getVocabAiKey()){
+      setPracticeStatus("trStatus", "Câu vẫn gắn với từ trong list. Dán Gemini key ở tab Writing nếu muốn AI soạn câu tiếng Việt mới và kiểm tra bản dịch.", "");
+    } else {
+      setPracticeStatus("trStatus", "Đang dùng câu đã lưu cho từ “" + v.word + "”. Bấm “Câu dịch khác” để AI soạn câu mới.", "ok");
+    }
+  }
+
+  function formatVocabAiFeedback(feedback){
+    if (!feedback) return "Chưa kiểm tra bằng AI.";
+    var lines = [];
+    lines.push("Kết luận: " + (feedback.verdict || "Cần xem lại"));
+    lines.push("Dùng từ mục tiêu: " + (feedback.usesTargetWord ? "Có ✓" : "Chưa rõ/chưa dùng ✗"));
+    if (feedback.grammarFeedback) lines.push("Ngữ pháp: " + feedback.grammarFeedback);
+    if (feedback.meaningFeedback) lines.push("Ngữ nghĩa/cách dùng từ: " + feedback.meaningFeedback);
+    if (feedback.correctedSentence) lines.push("Câu sửa đúng: " + feedback.correctedSentence);
+    if (feedback.naturalSentence && feedback.naturalSentence !== feedback.correctedSentence) lines.push("Câu tự nhiên hơn: " + feedback.naturalSentence);
+    if (feedback.explanation) lines.push("Giải thích: " + feedback.explanation);
+    return lines.join("\n");
+  }
+
+  function localVocabFeedback(text, v){
+    var notes = [];
+    if (!/^[A-Z]/.test(text.trim())) notes.push("nên viết hoa chữ đầu câu");
+    if (!/[.!?]$/.test(text.trim())) notes.push("nên có dấu kết câu");
+    return {
+      verdict: "Đã lưu, chưa kiểm tra bằng AI",
+      usesTargetWord: vocabTargetUsed(text, v),
+      grammarFeedback: notes.length ? "Kiểm tra nhanh: " + notes.join(", ") + "." : "Kiểm tra nhanh chưa thấy lỗi viết hoa/dấu câu rõ ràng.",
+      meaningFeedback: vocabTargetUsed(text, v) ? "Câu có chứa từ mục tiêu; cần AI để kiểm tra nghĩa và collocation kỹ hơn." : "Câu chưa thấy từ mục tiêu “" + v.word + "”.",
+      correctedSentence: "",
+      naturalSentence: "",
+      explanation: "Dán Gemini key ở tab Writing rồi bấm kiểm tra lại để nhận nhận xét đầy đủ."
+    };
+  }
+
+  function checkTranslation(){
+    var review = getReviewVocab();
+    var v = review.filter(function(item){ return item.id === trVocabId; })[0];
+    var text = document.getElementById("trInput").value.trim();
+    if (!v || !trPrompt){
+      setPracticeStatus("trStatus", "Chưa có câu dịch để kiểm tra.", "bad");
+      return;
+    }
+    if (!text){
+      setPracticeStatus("trStatus", "Hãy viết bản dịch trước nhé.", "bad");
+      document.getElementById("trInput").focus();
+      return;
+    }
+    ensureVocabPracticeArrays(v);
+    var attempt = {
+      id: "tra-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+      promptVi: trPrompt.vi,
+      sampleEn: trPrompt.en,
+      answer: text,
+      feedback: null,
+      createdAt: new Date().toISOString()
+    };
+    v.translationAttempts.unshift(attempt);
+    v.translationAttempts = v.translationAttempts.slice(0, 30);
+    saveState();
+    var feedbackBox = document.getElementById("trFeedback");
+    if (!getVocabAiKey()){
+      attempt.feedback = localVocabFeedback(text, v);
+      saveState();
+      feedbackBox.textContent = formatVocabAiFeedback(attempt.feedback);
+      feedbackBox.classList.remove("hidden");
+      setPracticeStatus("trStatus", "Đã lưu bản dịch. Chưa kiểm tra sâu vì chưa có Gemini key.", "");
+      return;
+    }
+    var btn = document.getElementById("trCheck");
+    btn.disabled = true;
+    setPracticeStatus("trStatus", "AI đang kiểm tra ngữ pháp, ngữ nghĩa và cách dùng từ “" + v.word + "”…", "");
+    var prompt =
+      "Bạn là giáo viên IELTS. Kiểm tra bản dịch của học viên.\n" +
+      "Từ mục tiêu: " + v.word + " (" + (v.pos || "") + ") — " + v.meaning + "\n" +
+      "Câu tiếng Việt: " + trPrompt.vi + "\nĐáp án mẫu: " + trPrompt.en + "\nBản dịch của học viên: " + text + "\n" +
+      "Đánh giá riêng: dùng đúng từ mục tiêu/dạng biến đổi chưa, ngữ pháp, ngữ nghĩa có khớp câu gốc và collocation tự nhiên không. Không chấm điểm số.\n" +
+      "Chỉ trả JSON: {\"verdict\":\"Đúng\" hoặc \"Cần sửa\",\"usesTargetWord\":true/false,\"grammarFeedback\":\"nhận xét ngắn tiếng Việt\",\"meaningFeedback\":\"nhận xét ngắn tiếng Việt\",\"correctedSentence\":\"câu sửa đúng, giữ ý học viên\",\"naturalSentence\":\"câu tự nhiên hơn nếu cần\",\"explanation\":\"giải thích ngắn vì sao sửa\"}";
+    callVocabGeminiJson(prompt).then(function(parsed){
+      attempt.feedback = parsed;
+      saveState();
+      feedbackBox.textContent = formatVocabAiFeedback(parsed);
+      feedbackBox.classList.remove("hidden");
+      document.getElementById("trAnswer").classList.remove("hidden");
+      setPracticeStatus("trStatus", "Đã lưu bản dịch và kết quả kiểm tra cho từ “" + v.word + "”.", "ok");
+    }).catch(function(err){
+      attempt.feedback = localVocabFeedback(text, v);
+      saveState();
+      feedbackBox.textContent = formatVocabAiFeedback(attempt.feedback);
+      feedbackBox.classList.remove("hidden");
+      setPracticeStatus("trStatus", "Đã lưu bản dịch nhưng AI kiểm tra thất bại: " + err.message, "bad");
+    }).finally(function(){ btn.disabled = false; });
+  }
+
+  function getSentenceVocab(advance){
+    var review = getReviewVocab();
+    if (!review.length) return null;
+    if (advance) sentenceIdx++;
+    sentenceIdx = ((sentenceIdx % review.length) + review.length) % review.length;
+    return ensureVocabPracticeArrays(review[sentenceIdx]);
+  }
+
+  function renderSentencePractice(advance){
+    var v = getSentenceVocab(advance);
+    sentenceVocabId = v ? v.id : null;
+    var prompt = document.getElementById("sentencePrompt");
+    if (!v){
+      prompt.textContent = state.vocab.length ? "Folder/list đang chọn chưa có từ nào. Hãy chọn folder khác hoặc thêm từ vào folder này." : "Thêm từ vựng trước để luyện đặt câu.";
+      document.getElementById("savedSentences").innerHTML = "";
+      return;
+    }
+    prompt.innerHTML =
+      '<div style="font-size:.85rem;font-weight:900;color:var(--pink-deep);margin-bottom:6px">' + esc(vocabFolderLabel()) + ' · ' + esc(v.skill) + (v.topic ? " · " + esc(v.topic) : "") + '</div>' +
+      '<div>Đặt một câu với <b>' + esc(v.word) + '</b>' + (v.pos ? " (" + esc(v.pos) + ")" : "") + ' — ' + esc(v.meaning) + '.</div>' +
+      (v.example ? '<div style="margin-top:8px;font-size:.9rem;color:var(--ink-soft)">Câu ví dụ tham khảo: ' + esc(v.example) + '</div>' : "");
+    renderSavedSentences(v);
+  }
+
+  function renderSavedSentences(v){
+    var box = document.getElementById("savedSentences");
+    box.innerHTML = "";
+    if (!v || !v.sentences.length){
+      box.innerHTML = '<div class="empty">Chưa có câu nào được lưu cho từ này.</div>';
+      return;
+    }
+    v.sentences.forEach(function(record){
+      var div = document.createElement("div");
+      div.className = "saved-sentence";
+      var date = record.createdAt ? new Date(record.createdAt).toLocaleString("vi-VN") : "";
+      div.innerHTML =
+        '<div class="ss-original">' + esc(record.text) + '</div>' +
+        '<div class="ss-meta">' + esc(date) + (record.feedback && record.feedback.verdict ? " · " + esc(record.feedback.verdict) : " · Chưa kiểm tra bằng AI") + '</div>' +
+        (record.feedback ? '<div class="ss-feedback">' + esc(formatVocabAiFeedback(record.feedback)) + '</div>' : "");
+      var actions = document.createElement("div");
+      actions.className = "ss-actions";
+      var checkBtn = document.createElement("button");
+      checkBtn.type = "button";
+      checkBtn.className = "btn ghost xs";
+      checkBtn.textContent = record.feedback ? "Kiểm tra lại bằng AI" : "Kiểm tra bằng AI";
+      checkBtn.addEventListener("click", function(){ checkSavedSentence(v, record, checkBtn); });
+      var delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn danger xs";
+      delBtn.textContent = "Xóa câu";
+      delBtn.addEventListener("click", function(){
+        v.sentences = v.sentences.filter(function(item){ return item.id !== record.id; });
+        saveState();
+        renderSavedSentences(v);
+        setPracticeStatus("sentenceStatus", "Đã xóa câu đã lưu.", "ok");
+      });
+      actions.appendChild(checkBtn);
+      actions.appendChild(delBtn);
+      div.appendChild(actions);
+      box.appendChild(div);
+    });
+  }
+
+  function checkSavedSentence(v, record, btn){
+    if (!getVocabAiKey()){
+      record.feedback = localVocabFeedback(record.text, v);
+      saveState();
+      renderSavedSentences(v);
+      setPracticeStatus("sentenceStatus", "Đã lưu câu. Chưa kiểm tra sâu vì chưa có Gemini key ở tab Writing.", "");
+      return;
+    }
+    if (btn) btn.disabled = true;
+    setPracticeStatus("sentenceStatus", "AI đang kiểm tra ngữ pháp, ngữ nghĩa và cách dùng từ “" + v.word + "”…", "");
+    var prompt =
+      "Bạn là giáo viên IELTS. Kiểm tra câu học viên tự đặt để luyện từ vựng.\n" +
+      "Từ mục tiêu: " + v.word + " (" + (v.pos || "") + ") — " + v.meaning + "\n" +
+      "Chủ đề/kỹ năng: " + (v.topic || v.skill) + "\nCâu ví dụ đúng: " + (v.example || "không có") + "\nCâu của học viên: " + record.text + "\n" +
+      "Đánh giá riêng: có dùng đúng từ mục tiêu/dạng biến đổi và collocation không, ngữ pháp có đúng không, ngữ nghĩa có rõ/tự nhiên và đúng nghĩa của từ không. Không chấm điểm số. Nếu câu đã đúng, nói rõ và chỉ gợi ý tự nhiên hơn nếu thật cần.\n" +
+      "Chỉ trả JSON: {\"verdict\":\"Đúng\" hoặc \"Cần sửa\",\"usesTargetWord\":true/false,\"grammarFeedback\":\"nhận xét ngắn tiếng Việt\",\"meaningFeedback\":\"nhận xét ngắn tiếng Việt\",\"correctedSentence\":\"câu sửa đúng, giữ ý học viên\",\"naturalSentence\":\"câu tự nhiên hơn nếu cần\",\"explanation\":\"giải thích ngắn vì sao sửa\"}";
+    callVocabGeminiJson(prompt).then(function(parsed){
+      record.feedback = parsed;
+      record.checkedAt = new Date().toISOString();
+      saveState();
+      var box = document.getElementById("sentenceFeedback");
+      box.textContent = formatVocabAiFeedback(parsed);
+      box.classList.remove("hidden");
+      renderSavedSentences(v);
+      setPracticeStatus("sentenceStatus", "Đã lưu câu và kết quả kiểm tra cho từ “" + v.word + "”.", "ok");
+    }).catch(function(err){
+      record.feedback = localVocabFeedback(record.text, v);
+      saveState();
+      renderSavedSentences(v);
+      setPracticeStatus("sentenceStatus", "Đã lưu câu nhưng AI kiểm tra thất bại: " + err.message, "bad");
+    }).finally(function(){ if (btn) btn.disabled = false; });
+  }
+
+  function saveSentencePractice(checkWithAi){
+    var v = getSentenceVocab(false);
+    var input = document.getElementById("sentenceInput");
+    var text = input.value.trim();
+    if (!v){
+      setPracticeStatus("sentenceStatus", "Chưa có từ nào trong folder/list đang chọn.", "bad");
+      return;
+    }
+    if (!text){
+      setPracticeStatus("sentenceStatus", "Hãy viết câu trước nhé.", "bad");
+      input.focus();
+      return;
+    }
+    var record = {
+      id: "sent-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+      text: text,
+      feedback: null,
+      createdAt: new Date().toISOString()
+    };
+    v.sentences.unshift(record);
+    input.value = "";
+    document.getElementById("sentenceFeedback").classList.add("hidden");
+    saveState();
+    renderSavedSentences(v);
+    if (checkWithAi){
+      checkSavedSentence(v, record, document.getElementById("sentenceCheck"));
+    } else {
+      setPracticeStatus("sentenceStatus", "Đã lưu câu cho từ “" + v.word + "”. Bạn có thể bấm “Kiểm tra bằng AI” ở câu đã lưu.", "ok");
+    }
   }
 
   /* =============== CLOUD SYNC MODAL =============== */
@@ -1891,7 +2266,10 @@
     renderVocabList();
     showFlash(0);
     newFill();
-    newTranslation();
+    trIdx = 0;
+    sentenceIdx = 0;
+    newTranslation(false);
+    renderSentencePractice(false);
     refreshAll();
     setVocabFolderStatus("Đã lưu folder “" + folder + "”: " + selectedCount + " từ" +
       (added ? ", thêm " + added + " từ" : "") +
@@ -1938,11 +2316,12 @@
     b.addEventListener("click", function(){
       modeBtns.forEach(function(x){ x.setAttribute("aria-pressed", "false"); });
       b.setAttribute("aria-pressed", "true");
-      ["flash", "fill", "translate"].forEach(function(m){
+      ["flash", "fill", "translate", "sentence"].forEach(function(m){
         document.getElementById("mode" + m.charAt(0).toUpperCase() + m.slice(1)).classList.toggle("hidden", m !== b.getAttribute("data-mode"));
       });
       if (b.getAttribute("data-mode") === "fill") newFill();
-      if (b.getAttribute("data-mode") === "translate") newTranslation();
+      if (b.getAttribute("data-mode") === "translate") newTranslation(false);
+      if (b.getAttribute("data-mode") === "sentence") renderSentencePractice(false);
     });
   });
   document.getElementById("fillNext").addEventListener("click", newFill);
@@ -1960,12 +2339,37 @@
       st.className = "status-line bad";
     }
   });
-  document.getElementById("trNew").addEventListener("click", function(){
-    if (state.vocab.length) showFlash(flashIdx + 1);
-    newTranslation();
+  document.getElementById("trNew").addEventListener("click", function(){ newTranslation(true); });
+  document.getElementById("trRegenerate").addEventListener("click", function(){
+    var v = getReviewVocab().filter(function(item){ return item.id === trVocabId; })[0];
+    if (!v){
+      setPracticeStatus("trStatus", "Chưa có từ mục tiêu để soạn câu.", "bad");
+      return;
+    }
+    document.getElementById("trInput").value = "";
+    document.getElementById("trFeedback").classList.add("hidden");
+    trRequestToken++;
+    if (getVocabAiKey()){
+      generateTranslationPrompt(ensureVocabPracticeArrays(v), trRequestToken);
+    } else {
+      renderTranslationPrompt(v, fallbackTranslationPrompt(v));
+      setPracticeStatus("trStatus", "Dán Gemini key ở tab Writing để AI soạn câu tiếng Việt mới cho từ này.", "");
+    }
+  });
+  document.getElementById("trCheck").addEventListener("click", checkTranslation);
+  document.getElementById("trHint").addEventListener("click", function(){
+    if (trPrompt) setPracticeStatus("trStatus", trPrompt.hint || "Hãy recall từ theo nghĩa đã gợi ý trong câu.", "");
   });
   document.getElementById("trShow").addEventListener("click", function(){
     document.getElementById("trAnswer").classList.remove("hidden");
+  });
+  document.getElementById("sentenceSave").addEventListener("click", function(){ saveSentencePractice(false); });
+  document.getElementById("sentenceCheck").addEventListener("click", function(){ saveSentencePractice(true); });
+  document.getElementById("sentenceNext").addEventListener("click", function(){
+    document.getElementById("sentenceInput").value = "";
+    document.getElementById("sentenceFeedback").classList.add("hidden");
+    setPracticeStatus("sentenceStatus", "", "");
+    renderSentencePractice(true);
   });
 
   /* Cloud Sync & Backup Modal Events */
