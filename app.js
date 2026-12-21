@@ -312,6 +312,7 @@
   function refreshAll(){
     renderBands();
     renderWeekProgress();
+    renderBandProgress();
     renderTodayCard();
     renderWeeklyCalendar();
     renderWeeklyHistory();
@@ -2401,6 +2402,105 @@
         '<div class="history-pct ' + cls + '">' + s.pct + '%</div></div>' +
         '<div class="bar history-bar"><i style="width:' + s.pct + '%"></i></div>';
     }).join("");
+  }
+
+  /* =============== BAND PROGRESS & EXAM READINESS =============== */
+  function medianOf(arr){
+    if (!arr.length) return null;
+    var sorted = arr.slice().sort(function(a, b){ return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function bandSeries(skill){
+    var rows = [];
+    if (skill === "Listening" || skill === "Reading"){
+      rows = (state.practice[skill] || []).map(function(e){
+        return { date: e.date, band: Number(e.band) || bandFromRaw(skill, Number(e.correct) || 0), correct: Number(e.correct) };
+      });
+    } else if (skill === "Writing"){
+      rows = (state.essays || []).map(function(e){
+        return { date: e.date, band: Number(e.band) };
+      });
+    }
+    return rows.filter(function(r){ return r.date && r.band > 0; })
+      .sort(function(a, b){ return String(a.date).localeCompare(String(b.date)); });
+  }
+
+  function readinessVerdict(series, target){
+    var n = series.length;
+    if (n < 3) return { label: "Chưa đủ dữ liệu", cls: "low",
+      note: "Cần ít nhất 5 bài full bấm giờ để kết luận đáng tin cậy (hiện có " + n + " bài)." };
+    var last5 = series.slice(-5).map(function(r){ return r.band; });
+    var med = medianOf(last5);
+    var hits = last5.filter(function(b){ return b >= target; }).length;
+    var hitRate = Math.round(hits / last5.length * 100);
+    var min = Math.min.apply(null, last5);
+    var stats = "Trung vị 5 bài gần nhất: " + med.toFixed(1) + " · đạt aim " + hits + "/" + last5.length +
+      " bài (" + hitRate + "%) · thấp nhất " + min.toFixed(1);
+    if (n >= 5 && med >= target && hitRate >= 80 && min >= target - 0.5)
+      return { label: "✓ Sẵn sàng theo aim", cls: "good", note: stats + ". Điểm đã ổn định quanh aim, không còn bài nào tụt sâu." };
+    if (med >= target - 0.5)
+      return { label: "Gần aim", cls: "mid", note: stats + ". Chỉ còn thiếu sự ổn định: cần đa số bài chạm aim liên tục." };
+    if (med >= target - 1)
+      return { label: "Đang tiến bộ", cls: "mid", note: stats + ". Còn cách aim khoảng " + (target - med).toFixed(1) + " band theo trung vị." };
+    return { label: "Còn cách aim", cls: "low", note: stats + ". Còn cách aim khoảng " + (target - med).toFixed(1) + " band theo trung vị." };
+  }
+
+  function bandChartSvg(series, target){
+    var W = 520, H = 150, padL = 34, padR = 12, padT = 14, padB = 24;
+    var bands = series.map(function(r){ return r.band; });
+    var yMin = Math.max(3, Math.floor((Math.min.apply(null, bands.concat([target])) - 0.6) * 2) / 2);
+    var yMax = 9;
+    function x(i){ return series.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (series.length - 1); }
+    function y(b){ return padT + (yMax - b) * (H - padT - padB) / (yMax - yMin); }
+    var grid = "";
+    for (var b = Math.ceil(yMin * 2) / 2; b <= yMax; b += 0.5){
+      grid += '<line x1="' + padL + '" y1="' + y(b) + '" x2="' + (W - padR) + '" y2="' + y(b) + '" class="chart-grid"/>' +
+        '<text x="' + (padL - 5) + '" y="' + (y(b) + 4) + '" class="chart-label" text-anchor="end">' + b.toFixed(1) + '</text>';
+    }
+    var aim = '<line x1="' + padL + '" y1="' + y(target) + '" x2="' + (W - padR) + '" y2="' + y(target) + '" class="chart-aim"/>' +
+      '<text x="' + (W - padR) + '" y="' + (y(target) - 5) + '" class="chart-aim-label" text-anchor="end">aim ' + target.toFixed(1) + '</text>';
+    var medianPts = series.map(function(r, i){
+      var windowBands = series.slice(Math.max(0, i - 4), i + 1).map(function(x){ return x.band; });
+      return x(i).toFixed(1) + "," + y(medianOf(windowBands)).toFixed(1);
+    }).join(" ");
+    var dots = series.map(function(r, i){
+      return '<circle cx="' + x(i) + '" cy="' + y(r.band) + '" r="4" class="chart-dot"><title>' +
+        esc(r.date) + " · Band " + r.band.toFixed(1) + (r.correct != null && !isNaN(r.correct) ? " (" + r.correct + "/40)" : "") + '</title></circle>';
+    }).join("");
+    var first = series[0], last = series[series.length - 1];
+    var dates = '<text x="' + padL + '" y="' + (H - 6) + '" class="chart-label">' + esc(String(first.date).slice(5)) + '</text>' +
+      '<text x="' + (W - padR) + '" y="' + (H - 6) + '" class="chart-label" text-anchor="end">' + esc(String(last.date).slice(5)) + '</text>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="band-chart" role="img">' + grid + aim +
+      (series.length > 1 ? '<polyline points="' + medianPts + '" class="chart-median"/>' : "") + dots + dates + '</svg>';
+  }
+
+  function renderBandProgress(){
+    var box = document.getElementById("bandProgress");
+    if (!box) return;
+    var bands = state.bands || DATA.DEFAULT_BANDS;
+    var skills = ["Listening", "Reading", "Writing"];
+    var readyCount = 0;
+    var html = skills.map(function(skill){
+      var target = Number((bands.filter(function(b){ return b.skill === skill; })[0] || {}).target) || 7;
+      var series = bandSeries(skill);
+      var verdict = readinessVerdict(series, target);
+      if (verdict.cls === "good") readyCount++;
+      var body = series.length
+        ? bandChartSvg(series, target)
+        : '<p class="cal-empty">Chưa có bài nào được ghi điểm cho kỹ năng này.</p>';
+      return '<div class="band-progress-item"><div class="band-progress-head"><b>' + skill + '</b>' +
+        '<span class="history-verdict ' + verdict.cls + '">' + verdict.label + '</span></div>' + body +
+        '<p class="band-progress-note">' + esc(verdict.note) + '</p></div>';
+    }).join("");
+    var summary = document.getElementById("readinessSummary");
+    if (summary){
+      summary.textContent = readyCount === 3
+        ? "Cả Listening, Reading và Writing đều đã ổn định quanh aim. Speaking cần một buổi mock test với giáo viên để xác nhận nốt trước khi đăng ký thi."
+        : "Hiện có " + readyCount + "/3 kỹ năng (Listening, Reading, Writing) ổn định quanh aim. Speaking chưa có điểm mock test nên web chưa kết luận được.";
+    }
+    box.innerHTML = html;
   }
 
   var editingExternalId = null;
