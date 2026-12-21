@@ -129,7 +129,12 @@
     if (key === "reading") return countThisWeek(state.practice.Reading, "date");
     if (key === "writing") return countThisWeek(state.essays, "date");
     if (key === "speaking") return (state.speakingLog || []).filter(isInCurrentWeek).length;
-    if (key === "vocab") return countThisWeek(state.vocab, "addedAt");
+    if (key === "vocab"){
+      var external = (state.externalVocabLog || []).reduce(function(sum, entry){
+        return sum + (isInCurrentWeek(entry && entry.date) ? (Number(entry.words) || 0) : 0);
+      }, 0);
+      return countThisWeek(state.vocab, "addedAt") + external;
+    }
     return 0;
   }
 
@@ -2113,6 +2118,37 @@
     renderAll();
   }
 
+  function renderExternalVocab(){
+    var list = document.getElementById("externalVocabList");
+    var summary = document.getElementById("externalVocabSummary");
+    if (!list) return;
+    if (!Array.isArray(state.externalVocabLog)) state.externalVocabLog = [];
+    var dateInput = document.getElementById("extDate");
+    if (dateInput && !dateInput.value) dateInput.value = STORAGE.todayStr();
+    var weekWords = state.externalVocabLog.reduce(function(sum, entry){
+      return sum + (isInCurrentWeek(entry.date) ? (Number(entry.words) || 0) : 0);
+    }, 0);
+    if (summary){
+      summary.textContent = state.externalVocabLog.length
+        ? "Tuần này đã ghi " + weekWords + " từ từ Forum Flash · tổng " + state.externalVocabLog.length + " buổi học."
+        : "Chưa ghi buổi học nào.";
+    }
+    if (!state.externalVocabLog.length){ list.innerHTML = ""; return; }
+    list.innerHTML = state.externalVocabLog.slice(0, 8).map(function(entry){
+      return '<div class="external-vocab-row"><span><b>' + esc(entry.lesson || "Forum Flash") + '</b> · ' +
+        (Number(entry.words) || 0) + ' từ · ' + esc(entry.date || "") + '</span>' +
+        '<button type="button" class="btn ghost small" data-ext-del="' + esc(entry.id) + '">Xóa</button></div>';
+    }).join("");
+    list.querySelectorAll("[data-ext-del]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        state.externalVocabLog = state.externalVocabLog.filter(function(e){ return e.id !== btn.getAttribute("data-ext-del"); });
+        saveState();
+        renderExternalVocab();
+        refreshAll();
+      });
+    });
+  }
+
   function renderAll(){
     closeVocabFolderPicker();
     if (editingVocabId && !state.vocab.some(function(v){ return v.id === editingVocabId; })){
@@ -2121,6 +2157,7 @@
     renderGoals();
     renderTopics();
     renderVocabList();
+    renderExternalVocab();
     showFlash(0);
     renderPracticeList();
     refreshAll();
@@ -2135,6 +2172,23 @@
 
   /* =============== WIRE EVENTS =============== */
   document.getElementById("editBandsBtn").addEventListener("click", openBandModal);
+  document.getElementById("externalVocabForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var words = Math.max(1, Math.min(500, Math.round(Number(document.getElementById("extWords").value) || 0)));
+    if (!words) return;
+    if (!Array.isArray(state.externalVocabLog)) state.externalVocabLog = [];
+    state.externalVocabLog.unshift({
+      id: "ext-" + Date.now(),
+      date: document.getElementById("extDate").value || STORAGE.todayStr(),
+      source: "Forum Flash",
+      lesson: document.getElementById("extLesson").value.trim(),
+      words: words
+    });
+    saveState();
+    document.getElementById("extWords").value = "";
+    renderExternalVocab();
+    refreshAll();
+  });
   document.getElementById("closeBandModal").addEventListener("click", function(){
     document.getElementById("bandModal").classList.add("hidden");
   });

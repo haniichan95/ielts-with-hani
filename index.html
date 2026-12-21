@@ -551,6 +551,23 @@
 
 <!-- ===================== VOCAB ===================== -->
 <section class="page" id="page-vocab" role="tabpanel">
+  <div class="card external-vocab-card">
+    <h2>Học từ vựng bên ngoài — Forum Flash</h2>
+    <p class="sub">Học xong một bài bên Forum Flash thì ghi nhanh ở đây, không cần nhập từng từ. Số từ sẽ tự cộng vào mục tiêu Từ vựng tuần trên dashboard. Từ nào lạ thì bạn vẫn take note ở phần thêm từ bên dưới như cũ.</p>
+    <form id="externalVocabForm">
+      <div class="frow">
+        <div><label class="fl" for="extLesson">Bài đã học</label><input type="text" id="extLesson" placeholder="VD: Oxford C1 — Bài 2" /></div>
+        <div><label class="fl" for="extWords">Số từ của bài</label><input type="number" id="extWords" min="1" max="500" step="1" placeholder="VD: 13" required /></div>
+        <div><label class="fl" for="extDate">Ngày học</label><input type="date" id="extDate" /></div>
+      </div>
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center">
+        <button type="submit" class="btn small">＋ Ghi buổi học</button>
+        <span class="sub" id="externalVocabSummary" style="margin:0"></span>
+      </div>
+    </form>
+    <div id="externalVocabList"></div>
+  </div>
+
   <div class="card">
     <h2 id="vocabTitle">Thêm từ vựng từ bài luyện</h2>
     <p class="sub">Từ vựng phân theo kỹ năng và theo đề / chủ đề, lấy từ bài bạn vừa luyện hoặc lưu trực tiếp từ Writing AI. Bấm “Chỉnh sửa” ở một thẻ từ để sửa lại nội dung đã lưu.</p>

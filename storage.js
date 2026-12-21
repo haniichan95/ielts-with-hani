@@ -43,6 +43,7 @@ window.HANI_STORAGE = (function(){
       vocab: [],
       vocabFolders: [],
       speakingLog: [],
+      externalVocabLog: [],
       fixedCriteria: clone(window.HANI_DATA.DEFAULT_FIXED_CRITERIA),
       teacherFeedback: [],
       teacherStyle: clone(window.HANI_DATA.DEFAULT_TEACHER_STYLE),
@@ -71,6 +72,7 @@ window.HANI_STORAGE = (function(){
     if (!Array.isArray(s.vocab)) s.vocab = [];
     if (!Array.isArray(s.vocabFolders)) s.vocabFolders = [];
     if (!Array.isArray(s.speakingLog)) s.speakingLog = [];
+    if (!Array.isArray(s.externalVocabLog)) s.externalVocabLog = [];
     var folderNames = {};
     s.vocabFolders = s.vocabFolders.map(function(name){
       return String(name || "").trim();
