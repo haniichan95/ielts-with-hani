@@ -344,6 +344,11 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .vocab-picker-word{font-weight:900; color:var(--ink)}
 .vocab-picker-meta{color:var(--ink-soft); font-weight:600; font-size:.88rem; line-height:1.45; margin-top:2px}
 .vocab-folder-picker-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
+.vocab-form-folders{display:flex; flex-wrap:wrap; gap:8px; margin-top:2px}
+.vocab-form-folder-chip{display:inline-flex; align-items:center; gap:7px; border:1.5px solid var(--line); background:var(--card); border-radius:999px; padding:7px 13px; font-weight:800; cursor:pointer; color:var(--ink-soft)}
+.vocab-form-folder-chip:has(input:checked){background:var(--grad); color:#fff; border-color:transparent}
+.vocab-form-folder-chip input[type="checkbox"]{width:17px; height:17px; min-height:17px; margin:0; accent-color:var(--pink-deep); flex:0 0 auto}
+.vocab-form-folders-empty{border:1.5px dashed var(--line); border-radius:16px; padding:11px 13px; background:var(--card-soft); color:var(--ink-soft); font-weight:700; font-size:.9rem; line-height:1.45}
 
 /* Vocabulary translation + saved sentences */
 .saved-sentence{border:1.5px solid var(--line); border-radius:18px; padding:14px; background:var(--card-soft); margin-top:10px}

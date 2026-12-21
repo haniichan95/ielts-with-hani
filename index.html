@@ -621,10 +621,9 @@
           <select id="vSkill"><option>Listening</option><option>Reading</option><option>Writing</option><option>Speaking</option><option>Vocabulary in use</option></select>
         </div>
         <div>
-          <label class="fl" for="vFolder">Folder ôn tập (không bắt buộc)</label>
-          <input type="text" id="vFolder" list="vocabFolderOptions" placeholder="VD: Vocabulary in use — Unit 1" />
-          <p class="sub" style="margin:6px 0 0">Một từ có thể ở nhiều folder: nhập các folder cách nhau bằng dấu phẩy.</p>
-          <datalist id="vocabFolderOptions"></datalist>
+          <label class="fl" id="vFolderLabel">Folder ôn tập (không bắt buộc)</label>
+          <div id="vFolderOptions" class="vocab-form-folders" role="group" aria-labelledby="vFolderLabel"></div>
+          <p class="sub" style="margin:6px 0 0">Tick chọn trong những folder có sẵn. Một từ có thể ở nhiều folder.</p>
         </div>
       </div>
       <div class="frow">
@@ -640,7 +639,7 @@
       <div class="vocab-folder-head">
         <div>
           <h3>Folder từ vựng</h3>
-          <p>Chọn một folder để chỉ xem và ôn các từ trong folder đó. Để trống ô folder khi thêm từ nếu bạn chưa muốn phân loại.</p>
+          <p>Chọn một folder để chỉ xem và ôn các từ trong folder đó. Không tick folder nào khi thêm từ nếu bạn chưa muốn phân loại.</p>
         </div>
       </div>
       <div class="seg vocab-folder-bar" id="vocabFolderBar" role="group" aria-label="Lọc từ vựng theo folder"></div>
