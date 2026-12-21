@@ -2258,8 +2258,6 @@
 
   function openSyncModal(){
     var cfg = STORAGE.getCloudConfig();
-    document.getElementById("sbUrl").value = cfg.url;
-    document.getElementById("sbKey").value = cfg.anonKey;
     document.getElementById("sbSyncId").value = cfg.syncId;
     document.getElementById("sbAutoSync").checked = cfg.autoSync;
     setSyncModalStatus("", "");
@@ -3525,8 +3523,6 @@
 
   function readCloudFormAndSave(){
     return STORAGE.saveCloudConfig({
-      url: document.getElementById("sbUrl").value,
-      anonKey: document.getElementById("sbKey").value,
       syncId: document.getElementById("sbSyncId").value,
       autoSync: document.getElementById("sbAutoSync").checked
     });
@@ -3545,9 +3541,9 @@
         : res.action === "pulled" ? "đã tải dữ liệu mới hơn từ Cloud về máy"
         : res.action === "synced" ? "dữ liệu trên máy và Cloud đã khớp"
         : res.action;
-      setSyncModalStatus("Kết nối Supabase thành công — " + actionText + ".", "ok");
+      setSyncModalStatus("Kết nối Cloudflare thành công — " + actionText + ".", "ok");
     }).catch(function(err){
-      setSyncModalStatus("Lỗi kết nối Supabase: " + err.message, "bad");
+      setSyncModalStatus("Lỗi kết nối Cloudflare: " + err.message, "bad");
     });
   });
 
@@ -3555,7 +3551,7 @@
     readCloudFormAndSave();
     setSyncModalStatus("Đang đẩy dữ liệu lên Cloud…", "");
     STORAGE.pushToCloud(state).then(function(){
-      setSyncModalStatus("Đã đẩy toàn bộ dữ liệu hiện tại lên Supabase!", "ok");
+      setSyncModalStatus("Đã đẩy toàn bộ dữ liệu hiện tại lên Cloud!", "ok");
     }).catch(function(err){
       setSyncModalStatus("Đẩy thất bại: " + err.message, "bad");
     });

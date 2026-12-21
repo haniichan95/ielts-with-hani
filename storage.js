@@ -1,6 +1,6 @@
 "use strict";
 
-/* =============== PERSISTENCE (localStorage + Supabase Cloud Sync + JSON) =============== */
+/* =============== PERSISTENCE (localStorage + Cloudflare Cloud Sync + JSON) =============== */
 
 window.HANI_STORAGE = (function(){
   var STATE_KEY = "ielts_hani_state_v1";
@@ -11,7 +11,8 @@ window.HANI_STORAGE = (function(){
   var SHOP_KEY_STORAGE = "ielts_hani_shopaikey_key";
   var SHOP_MODEL_STORAGE = "ielts_hani_shopaikey_model";
   var SHOP_API_BASE = "https://api.shopaikey.com";
-  var CLOUD_CFG_KEY = "ielts_hani_supabase_cfg_v1";
+  var CLOUD_CFG_KEY = "ielts_hani_cloudflare_cfg_v1";
+  var LEGACY_CLOUD_CFG_KEY = "ielts_hani_supabase_cfg_v1";
 
   var pushTimer = null;
   var onSyncStatusChange = null;
@@ -360,30 +361,51 @@ window.HANI_STORAGE = (function(){
     });
   }
 
-  var DEFAULT_CLOUD_URL = "https://czsuehadmrjyeayxcxtq.supabase.co";
-  var DEFAULT_CLOUD_KEY = "sb_publishable_OFaqrAJP2AAMVlxOwGkirw_BWZYQ8TN";
+  /* ============ Cloud Sync (Cloudflare Worker + KV) ============
+     Fill in the deployed Worker URL after Cloudflare deploy, e.g.
+     "https://ielts-hani-sync.<account-subdomain>.workers.dev".
+     While the placeholder below is unchanged, cloud sync stays OFF
+     (local-only) so an accidental deploy cannot break saving. */
+  var WORKER_URL = "https://ielts-hani-sync.hani-ielts.workers.dev";
+  var AUTO_SYNC_DEBOUNCE_MS = 8000;   // coalesce bursts of edits into 1 KV write
+  var AUTO_SYNC_MAX_WAIT_MS = 60000;  // but never wait longer than this
+  var lastPushedSignature = "";
+  var pendingPushState = null;
+  var pendingSince = 0;
 
-  /* Cloud Sync (Supabase REST API) */
+  function workerReady(){
+    return WORKER_URL.indexOf("REPLACE-WITH-WORKER-URL") < 0;
+  }
+
   function getCloudConfig(){
     try {
       var raw = localStorage.getItem(CLOUD_CFG_KEY);
-      if (!raw) return { url: DEFAULT_CLOUD_URL, anonKey: DEFAULT_CLOUD_KEY, syncId: "", autoSync: true };
+      if (!raw){
+        // One-time carry-over of Sync ID / auto-sync from the old Supabase config.
+        var legacyRaw = localStorage.getItem(LEGACY_CLOUD_CFG_KEY);
+        if (legacyRaw){
+          var legacy = JSON.parse(legacyRaw);
+          var carried = {
+            syncId: (legacy.syncId || "").trim(),
+            autoSync: legacy.autoSync !== false
+          };
+          localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(carried));
+          return carried;
+        }
+        return { syncId: "", autoSync: true };
+      }
       var c = JSON.parse(raw);
       return {
-        url: ((c.url || DEFAULT_CLOUD_URL).trim()).replace(/\/+$/, ""),
-        anonKey: (c.anonKey || DEFAULT_CLOUD_KEY).trim(),
         syncId: (c.syncId || "").trim(),
         autoSync: c.autoSync !== false
       };
     } catch (e) {
-      return { url: DEFAULT_CLOUD_URL, anonKey: DEFAULT_CLOUD_KEY, syncId: "", autoSync: true };
+      return { syncId: "", autoSync: true };
     }
   }
 
   function saveCloudConfig(cfg){
     var clean = {
-      url: ((cfg.url || DEFAULT_CLOUD_URL).trim()).replace(/\/+$/, ""),
-      anonKey: (cfg.anonKey || DEFAULT_CLOUD_KEY).trim(),
       syncId: (cfg.syncId || "").trim(),
       autoSync: cfg.autoSync !== false
     };
@@ -393,7 +415,7 @@ window.HANI_STORAGE = (function(){
 
   function isCloudConfigured(cfg){
     cfg = cfg || getCloudConfig();
-    return Boolean(cfg.url && cfg.anonKey && cfg.syncId && cfg.syncId.length >= 4);
+    return Boolean(workerReady() && cfg.syncId && cfg.syncId.length >= 4);
   }
 
   function setStatus(kind, text){
@@ -402,55 +424,21 @@ window.HANI_STORAGE = (function(){
     }
   }
 
-  function supabaseHeaders(cfg){
-    var h = {
-      "Content-Type": "application/json",
-      "apikey": cfg.anonKey,
-      "x-client-info": "hani-sync:" + cfg.syncId
-    };
-    if (cfg.anonKey && cfg.anonKey.indexOf("eyJ") === 0){
-      h["Authorization"] = "Bearer " + cfg.anonKey;
-    }
-    return h;
-  }
-
-  function handleSupabaseResponse(r){
-    if (r.ok) return r.json();
-    return r.text().then(function(t){
-      if (r.status === 540){
-        throw new Error("Project Supabase đang bị tạm dừng (Paused, HTTP 540) nên chưa đồng bộ được. Hãy bấm 'Xuất file JSON sao lưu' trước, rồi mở Supabase Dashboard → project ielts-with-hani → bấm Resume project, chờ project hoạt động lại, quay lại đây bấm Ctrl+F5 rồi thử lại. Đừng bấm 'Tải từ Cloud về' trước khi đẩy thành công.");
-      }
-      if (r.status === 402){
-        throw new Error("Project Supabase đang bị giới hạn (HTTP 402 — có thể do vượt hạn mức hoặc hóa đơn). Hãy kiểm tra Supabase Dashboard của project ielts-with-hani, xử lý xong rồi thử lại. Dữ liệu trên máy vẫn còn nguyên.");
-      }
-      if (r.status === 404 || t.indexOf("PGRST205") >= 0){
-        throw new Error("Bảng hani_profiles chưa tồn tại trên Supabase — hãy mở mục 'SQL khởi tạo bảng' bên dưới, mở SQL Editor của project ielts-with-hani, dán SQL và bấm Run 1 lần, rồi thử lại.");
-      }
-      if (r.status === 401 || r.status === 403 || t.indexOf("42501") >= 0){
-        throw new Error("Bị từ chối quyền truy cập (HTTP " + r.status + "). Hãy kiểm tra lại RLS policy bằng đoạn SQL khởi tạo bảng bên dưới (chạy lại vẫn an toàn) hoặc Publishable Key trong mục 'Thông tin kết nối Supabase'.");
-      }
-      if (r.status === 503 || r.status === 544){
-        throw new Error("Supabase đang không phản hồi (HTTP " + r.status + ") — project có thể đang khởi động lại sau khi Resume hoặc đang quá tải. Hãy chờ ít phút rồi thử lại; dữ liệu trên máy vẫn còn nguyên.");
-      }
-      throw new Error("Supabase HTTP " + r.status + ": " + t.slice(0, 140));
-    });
-  }
-
   function friendlyCloudError(err){
     var msg = (err && err.message) ? String(err.message) : "";
     if (err && (err.name === "TypeError" || err.name === "AbortError" || /failed to fetch|networkerror|load failed/i.test(msg))){
-      return new Error("Không kết nối được tới Supabase. Nguyên nhân thường gặp nhất là project miễn phí bị tạm dừng (Paused) sau thời gian ít dùng, hoặc mạng bị chặn. Cách xử lý: 1) Bấm 'Xuất file JSON sao lưu' để giữ bản trên máy. 2) Mở supabase.com/dashboard → project ielts-with-hani → nếu thấy Paused, bấm Resume project và chờ project hoạt động lại. 3) Quay lại đây, bấm Ctrl+F5, rồi bấm 'Đẩy lên Cloud' nếu dữ liệu trên máy này là mới nhất. Đừng bấm 'Tải từ Cloud về' hay 'Đặt lại dữ liệu gốc' trước khi đẩy thành công.");
+      return new Error("Không kết nối được tới máy chủ đồng bộ Cloudflare. Hãy kiểm tra mạng rồi thử lại — dữ liệu trên máy vẫn còn nguyên. Nếu vẫn lỗi, bấm 'Xuất file JSON sao lưu' để giữ một bản an toàn trước khi thử tiếp.");
     }
     return err;
   }
 
-  function fetchCloud(url, options){
+  function fetchCloud(path, options){
     options = options || {};
-    if (typeof AbortController === "undefined") return fetch(url, options);
+    if (typeof AbortController === "undefined") return fetch(WORKER_URL + path, options);
     var controller = new AbortController();
     var timer = setTimeout(function(){ controller.abort(); }, 15000);
     options.signal = controller.signal;
-    return fetch(url, options).then(function(r){
+    return fetch(WORKER_URL + path, options).then(function(r){
       clearTimeout(timer);
       return r;
     }, function(err){
@@ -459,27 +447,56 @@ window.HANI_STORAGE = (function(){
     });
   }
 
-  function pushToCloud(state){
+  function readWorkerJson(r){
+    return r.text().then(function(t){
+      var body = null;
+      try { body = t ? JSON.parse(t) : null; } catch (e) { /* handled below */ }
+      if (r.ok && body && body.ok) return body;
+      if (r.status === 404 && body && body.error === "not_found"){
+        var notFound = new Error(body.message || "Chưa có dữ liệu cho Sync ID này trên Cloud.");
+        notFound.isNotFound = true;
+        throw notFound;
+      }
+      if (body && body.message) throw new Error(body.message);
+      throw new Error("Máy chủ đồng bộ trả lỗi HTTP " + r.status + ". Hãy thử lại sau ít phút; dữ liệu trên máy vẫn còn nguyên.");
+    });
+  }
+
+  function stateSignature(state){
+    // Content hash ignoring updatedAt (bumped on every local save),
+    // so re-saving unchanged content does not burn a KV write.
+    var copy = Object.assign({}, state);
+    delete copy.updatedAt;
+    var text = JSON.stringify(copy);
+    var hash = 5381;
+    for (var i = 0; i < text.length; i++){
+      hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+    }
+    return text.length + "|" + hash.toString(16);
+  }
+
+  function pushToCloud(state, opts){
+    opts = opts || {};
     var cfg = getCloudConfig();
+    if (!workerReady()){
+      return Promise.reject(new Error("Đồng bộ Cloud chưa được bật trên bản web này. Dữ liệu vẫn lưu trên máy; hãy xuất file JSON sao lưu nếu cần chuyển máy."));
+    }
     if (!isCloudConfigured(cfg)){
       return Promise.reject(new Error("Hãy nhập Mã đồng bộ (Sync ID tối thiểu 4 ký tự)."));
     }
     setStatus("syncing", "Đang lưu lên Cloud…");
-    var payload = {
-      id: cfg.syncId,
-      data: state,
-      updated_at: state.updatedAt || new Date().toISOString()
-    };
-    var headers = supabaseHeaders(cfg);
-    headers["Prefer"] = "resolution=merge-duplicates,return=representation";
-
-    return fetchCloud(cfg.url + "/rest/v1/hani_profiles?on_conflict=id", {
+    return fetchCloud("/sync", {
       method: "POST",
-      headers: headers,
-      body: JSON.stringify(payload)
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Id": cfg.syncId
+      },
+      body: JSON.stringify({ data: state, updatedAt: state.updatedAt || new Date().toISOString() }),
+      keepalive: Boolean(opts.keepalive)
     })
-    .then(handleSupabaseResponse)
+    .then(readWorkerJson)
     .then(function(){
+      lastPushedSignature = stateSignature(state);
       var t = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
       setStatus("ok", "Đã đồng bộ Cloud (" + t + ")");
       return true;
@@ -492,30 +509,32 @@ window.HANI_STORAGE = (function(){
 
   function pullFromCloud(){
     var cfg = getCloudConfig();
+    if (!workerReady()){
+      return Promise.reject(new Error("Đồng bộ Cloud chưa được bật trên bản web này. Dữ liệu vẫn lưu trên máy; hãy xuất file JSON sao lưu nếu cần chuyển máy."));
+    }
     if (!isCloudConfigured(cfg)){
       return Promise.reject(new Error("Hãy nhập Mã đồng bộ (Sync ID tối thiểu 4 ký tự)."));
     }
     setStatus("syncing", "Đang tải từ Cloud…");
-    var endpoint = cfg.url + "/rest/v1/hani_profiles?id=eq." + encodeURIComponent(cfg.syncId) + "&select=id,data,updated_at";
-    return fetchCloud(endpoint, {
+    return fetchCloud("/sync", {
       method: "GET",
-      headers: supabaseHeaders(cfg)
+      headers: { "X-Sync-Id": cfg.syncId }
     })
-    .then(handleSupabaseResponse)
-    .then(function(rows){
-      if (!Array.isArray(rows) || !rows.length){
-        setStatus("ok", "Cloud chưa có dữ liệu");
-        return null;
-      }
-      var row = rows[0];
-      var remote = normalizeState(row.data);
-      if (row.updated_at && (!remote.updatedAt || new Date(row.updated_at) > new Date(remote.updatedAt))){
-        remote.updatedAt = row.updated_at;
+    .then(readWorkerJson)
+    .then(function(body){
+      var remote = normalizeState(body.data);
+      if (body.updatedAt && (!remote.updatedAt || new Date(body.updatedAt) > new Date(remote.updatedAt))){
+        remote.updatedAt = body.updatedAt;
       }
       setStatus("ok", "Đã tải dữ liệu Cloud");
       return remote;
     })
     .catch(function(err){
+      if (err && err.isNotFound){
+        // First sync for this Sync ID: no cloud copy yet, not an error.
+        setStatus("ok", "Cloud chưa có dữ liệu");
+        return null;
+      }
       setStatus("bad", "Lỗi kết nối Cloud");
       throw friendlyCloudError(err);
     });
@@ -552,15 +571,36 @@ window.HANI_STORAGE = (function(){
     });
   }
 
+  function flushPendingPush(keepalive){
+    if (pushTimer){ clearTimeout(pushTimer); pushTimer = null; }
+    var state = pendingPushState;
+    pendingPushState = null;
+    pendingSince = 0;
+    if (!state) return;
+    if (stateSignature(state) === lastPushedSignature) return; // nothing new
+    pushToCloud(state, { keepalive: keepalive }).catch(function(){ /* status already updated */ });
+  }
+
   function schedulePush(state){
     saveStateLocal(state, true);
     var cfg = getCloudConfig();
     if (!isCloudConfigured(cfg) || !cfg.autoSync) return;
+    // Coalesce bursts of edits: KV free plan allows 1,000 writes/day,
+    // so wait for a quiet moment (max 60s) and skip unchanged payloads.
+    pendingPushState = state;
+    if (!pendingSince) pendingSince = Date.now();
     if (pushTimer) clearTimeout(pushTimer);
     setStatus("syncing", "Đang chờ lưu Cloud…");
-    pushTimer = setTimeout(function(){
-      pushToCloud(state).catch(function(){ /* status already updated */ });
-    }, 1200);
+    var wait = Math.min(AUTO_SYNC_DEBOUNCE_MS,
+      Math.max(0, AUTO_SYNC_MAX_WAIT_MS - (Date.now() - pendingSince)));
+    pushTimer = setTimeout(function(){ flushPendingPush(false); }, wait);
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener){
+    document.addEventListener("visibilitychange", function(){
+      if (document.visibilityState === "hidden") flushPendingPush(true);
+    });
+    window.addEventListener("pagehide", function(){ flushPendingPush(true); });
   }
 
   function exportJson(state){

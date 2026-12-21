@@ -22,7 +22,7 @@
       <p>Luyện IELTS mỗi ngày theo mục tiêu của riêng bạn — Listening &amp; Reading tách riêng lỗi sai, Writing AI chấm theo criteria cố định &amp; feedback giáo viên, tự lưu và đồng bộ Cloud.</p>
     </div>
     <div class="hero-actions">
-      <button type="button" class="pill sync-pill" id="syncPillBtn" title="Cài đặt đồng bộ Cloud (Supabase) & Sao lưu JSON">
+      <button type="button" class="pill sync-pill" id="syncPillBtn" title="Cài đặt đồng bộ Cloud (Cloudflare) & Sao lưu JSON">
         <span class="dot" id="syncDot"></span>
         <span id="syncText">Lưu trên máy (Local)</span>
       </button>
@@ -854,7 +854,7 @@
   </div><!-- /vocabSynonymsPanel -->
 </section>
 
-<footer>IELTS with Hani — Tự động lưu cục bộ &amp; hỗ trợ đồng bộ Cloud (Supabase) + chấm Writing AI Gemini. Chúc Hani sớm chạm 8.0!</footer>
+<footer>IELTS with Hani — Tự động lưu cục bộ &amp; hỗ trợ đồng bộ Cloud (Cloudflare) + chấm Writing AI Gemini. Chúc Hani sớm chạm 8.0!</footer>
 </div>
 
 <!-- ===================== MODAL: EDIT BANDS ===================== -->
@@ -876,22 +876,13 @@
 <div class="modal-backdrop hidden" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
   <div class="modal">
     <div class="modal-head">
-      <h2 id="syncModalTitle">Đồng bộ Cloud (Supabase) &amp; Sao lưu</h2>
+      <h2 id="syncModalTitle">Đồng bộ Cloud (Cloudflare) &amp; Sao lưu</h2>
       <button type="button" class="btn ghost xs" id="closeSyncModal">Đóng</button>
     </div>
-    <p class="hint" style="margin-top:0">Dự án Supabase <b>ielts-with-hani</b> đã được gắn sẵn. Bạn chỉ cần nhập cùng một <b>Mã đồng bộ (Sync ID)</b> bí mật trên các thiết bị để đồng bộ dữ liệu.</p>
+    <p class="hint" style="margin-top:0">Đồng bộ đã chuyển sang <b>Cloudflare</b> (miễn phí, không bị tạm dừng khi ít dùng). Bạn chỉ cần nhập cùng một <b>Mã đồng bộ (Sync ID)</b> bí mật trên các thiết bị để đồng bộ dữ liệu. Mã này giống như mật khẩu của dữ liệu — hãy đặt dài và khó đoán, đừng chia sẻ ảnh chụp có mã.</p>
 
     <label class="fl" for="sbSyncId">Mã đồng bộ bí mật (Sync ID — tối thiểu 4 ký tự, đặt giống nhau trên các máy)</label>
     <input type="text" id="sbSyncId" placeholder="VD: hani-ielts-secret-2026" />
-
-    <details class="fold">
-      <summary>Thông tin kết nối Supabase (đã gắn sẵn — bấm để xem / đổi)</summary>
-      <label class="fl" for="sbUrl">Supabase Project URL</label>
-      <input type="url" id="sbUrl" placeholder="https://czsuehadmrjyeayxcxtq.supabase.co" />
-
-      <label class="fl" for="sbKey">Supabase Publishable Key</label>
-      <input type="password" id="sbKey" placeholder="sb_publishable_..." autocomplete="off" />
-    </details>
 
     <label class="check-inline">
       <input type="checkbox" id="sbAutoSync" checked />
@@ -905,41 +896,10 @@
     </div>
     <p class="status-line" id="syncModalStatus"></p>
     <div class="hint" style="border:1.5px solid var(--line); border-radius:18px; padding:12px 15px; background:var(--card-soft)">
-      <b>Nếu báo lỗi kết nối / project bị Paused:</b> bấm <b>Xuất file JSON sao lưu</b> trước để giữ dữ liệu trên máy → mở
-      <a href="https://supabase.com/dashboard/project/czsuehadmrjyeayxcxtq" target="_blank" rel="noopener">Supabase Dashboard của project ielts-with-hani</a>
-      → nếu thấy <b>Paused</b>, bấm <b>Resume project</b> và chờ project hoạt động lại → quay lại đây bấm <b>Ctrl+F5</b>.
+      <b>Lần đầu dùng Cloudflare:</b> bấm <b>Xuất file JSON sao lưu</b> trước để giữ dữ liệu trên máy, rồi trên máy có dữ liệu mới nhất bấm <b>Đẩy lên Cloud</b> trước. Các máy còn lại sau đó mới bấm <b>Tải từ Cloud về</b>.
       <br><b>Chiều dữ liệu:</b> “Đẩy lên Cloud” = dữ liệu trên máy này ghi đè Cloud; “Tải từ Cloud về” = dữ liệu Cloud ghi đè máy này.
-      Nếu máy này mới nhất, hãy <b>Đẩy lên Cloud</b> trước — đừng Tải từ Cloud về hay Đặt lại dữ liệu gốc trước khi đẩy thành công.
+      Đừng Tải từ Cloud về hay Đặt lại dữ liệu gốc trước khi đẩy thành công.
     </div>
-
-    <details class="fold">
-      <summary>SQL khởi tạo bảng trên Supabase (chạy 1 lần nếu chưa tạo bảng)</summary>
-      <p class="hint">Mở <a href="https://supabase.com/dashboard/project/czsuehadmrjyeayxcxtq/sql/new" target="_blank" rel="noopener">SQL Editor của project ielts-with-hani</a> → dán đoạn SQL dưới đây và bấm <b>Run</b>:</p>
-      <pre class="sql-box">create table if not exists public.hani_profiles (
-  id text primary key check (char_length(id) >= 4 and char_length(id) <= 128),
-  data jsonb not null,
-  updated_at timestamptz not null default now()
-);
-alter table public.hani_profiles enable row level security;
-grant usage on schema public to anon, authenticated;
-grant select, insert, update on table public.hani_profiles to anon, authenticated;
-
-drop policy if exists "hani_profiles_select_by_sync_header" on public.hani_profiles;
-create policy "hani_profiles_select_by_sync_header"
-  on public.hani_profiles for select to anon, authenticated
-  using (('hani-sync:' || id) = coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info', ''));
-
-drop policy if exists "hani_profiles_insert_by_sync_header" on public.hani_profiles;
-create policy "hani_profiles_insert_by_sync_header"
-  on public.hani_profiles for insert to anon, authenticated
-  with check (('hani-sync:' || id) = coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info', ''));
-
-drop policy if exists "hani_profiles_update_by_sync_header" on public.hani_profiles;
-create policy "hani_profiles_update_by_sync_header"
-  on public.hani_profiles for update to anon, authenticated
-  using (('hani-sync:' || id) = coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info', ''))
-  with check (('hani-sync:' || id) = coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info', ''));</pre>
-    </details>
 
     <div style="margin-top:18px; padding-top:16px; border-top:1.5px dashed var(--line); display:flex; gap:10px; flex-wrap:wrap; align-items:center">
       <button type="button" class="btn ghost small" id="exportJsonBtn">Xuất file JSON sao lưu</button>
