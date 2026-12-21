@@ -590,6 +590,18 @@
   <div class="card">
     <h2>Ôn tập</h2>
     <p class="sub" id="vocabStats">Đã thuộc 0 / 0 từ.</p>
+
+    <div class="study-deck-picker">
+      <div class="study-deck-head">
+        <div>
+          <h3>Chọn folder để học</h3>
+          <p>Giống chọn một bộ thẻ Quizlet: folder đang chọn sẽ dùng cho Flashcard, Điền từ, Dịch câu và Đặt câu.</p>
+        </div>
+        <span class="badge pink" id="studyDeckSummary">Tất cả từ vựng</span>
+      </div>
+      <div class="study-deck-grid" id="studyFolderBar" role="group" aria-label="Chọn folder để ôn tập"></div>
+    </div>
+
     <div class="seg" role="group" aria-label="Chế độ ôn">
       <button data-mode="flash" aria-pressed="true">Flashcard</button>
       <button data-mode="fill" aria-pressed="false">Điền từ theo ngữ cảnh</button>
@@ -604,6 +616,10 @@
         <div class="f-back hidden" id="flashBack"></div>
         <div class="f-tap" id="flashTap">Chạm để lật thẻ</div>
       </button>
+      <div class="flash-empty-actions hidden" id="flashEmptyActions">
+        <button type="button" class="btn small" id="flashViewAllBtn">Học tất cả từ</button>
+        <button type="button" class="btn ghost small hidden" id="flashAddWordsBtn">＋ Thêm từ vào folder này</button>
+      </div>
       <div class="vocab-tools">
         <button type="button" class="btn ghost small" id="flashPrev">← Từ trước</button>
         <button type="button" class="btn ghost small" id="flashShuffle">Trộn thẻ</button>

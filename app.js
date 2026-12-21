@@ -1278,17 +1278,23 @@
 
     var bar = document.getElementById("vocabFolderBar");
     bar.innerHTML = "";
-    var choices = [
-      { value: "__all__", label: "Tất cả", count: state.vocab.length },
-      { value: "__unfiled__", label: "Chưa vào folder", count: state.vocab.filter(function(v){ return !getVocabItemFolders(v).length; }).length }
-    ].concat(folders.map(function(folder){
+    function makeChoice(value, label, deckLabel, icon, items){
       return {
-        value: folder,
-        label: "📁 " + folder,
-        count: state.vocab.filter(function(v){
-          return vocabItemInFolder(v, folder);
-        }).length
+        value: value,
+        label: label,
+        deckLabel: deckLabel,
+        icon: icon,
+        count: items.length,
+        known: items.filter(function(v){ return v.known; }).length
       };
+    }
+    var choices = [
+      makeChoice("__all__", "Tất cả", "Tất cả từ vựng", "🗂️", state.vocab),
+      makeChoice("__unfiled__", "Chưa vào folder", "Chưa vào folder", "📥", state.vocab.filter(function(v){ return !getVocabItemFolders(v).length; }))
+    ].concat(folders.map(function(folder){
+      return makeChoice(folder, "📁 " + folder, folder, "📁", state.vocab.filter(function(v){
+        return vocabItemInFolder(v, folder);
+      }));
     }));
 
     choices.forEach(function(choice){
@@ -1301,6 +1307,31 @@
       });
       bar.appendChild(btn);
     });
+
+    var deckBar = document.getElementById("studyFolderBar");
+    if (deckBar){
+      deckBar.innerHTML = "";
+      choices.forEach(function(choice){
+        var pct = choice.count ? Math.round(choice.known / choice.count * 100) : 0;
+        var card = document.createElement("button");
+        card.type = "button";
+        card.className = "study-deck-card";
+        card.setAttribute("aria-pressed", vocabFolderFilter === choice.value ? "true" : "false");
+        card.setAttribute("aria-label", "Học folder " + choice.deckLabel + ", " + choice.count + " từ");
+        card.innerHTML =
+          '<span class="study-deck-icon">' + esc(choice.icon) + '</span>' +
+          '<span class="study-deck-name">' + esc(choice.deckLabel) + '</span>' +
+          '<span class="study-deck-meta">' + choice.count + ' từ · đã thuộc ' + choice.known + '</span>' +
+          '<span class="bar"><i style="width:' + pct + '%"></i></span>';
+        card.addEventListener("click", function(){
+          setVocabFolderFilter(choice.value);
+        });
+        deckBar.appendChild(card);
+      });
+      var selected = choices.filter(function(choice){ return choice.value === vocabFolderFilter; })[0] || choices[0];
+      document.getElementById("studyDeckSummary").textContent =
+        "Đang học: " + selected.deckLabel + " · " + selected.count + " từ";
+    }
 
     var isCustomFolder = vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__";
     var renameBtn = document.getElementById("renameVocabFolderBtn");
@@ -1610,9 +1641,12 @@
       document.getElementById("flashWord").textContent = state.vocab.length ? "Folder này chưa có từ" : "Chưa có từ nào";
       document.getElementById("flashPos").textContent = state.vocab.length ? "Chọn folder khác hoặc thêm từ vào folder này nhé" : "Thêm từ đầu tiên ở form trên nhé";
       document.getElementById("flashBack").classList.add("hidden");
-      document.getElementById("flashTap").textContent = "Chạm để lật thẻ";
+      document.getElementById("flashTap").textContent = state.vocab.length ? "Chọn một folder ở phía trên để bắt đầu học" : "Thêm từ đầu tiên ở form trên nhé";
+      document.getElementById("flashEmptyActions").classList.toggle("hidden", !state.vocab.length);
+      document.getElementById("flashAddWordsBtn").classList.toggle("hidden", vocabFolderFilter === "__all__" || vocabFolderFilter === "__unfiled__");
       return;
     }
+    document.getElementById("flashEmptyActions").classList.add("hidden");
     flashIdx = ((i % review.length) + review.length) % review.length;
     flashFlipped = false;
     var v = review[flashIdx];
@@ -2341,7 +2375,7 @@
     });
     if (!editingVocabId) document.getElementById("vFolder").value = "";
     saveState();
-    setVocabFolderFilter("__unfiled__");
+    setVocabFolderFilter("__all__");
     setVocabFolderStatus("Đã xóa folder “" + name + "”; các từ vẫn còn nguyên.");
   });
   document.getElementById("openVocabFolderPickerBtn").addEventListener("click", openVocabFolderPicker);
@@ -2399,6 +2433,10 @@
       (added ? ", thêm " + added + " từ" : "") +
       (removed ? ", gỡ " + removed + " từ" : "") + ".");
   });
+  document.getElementById("flashViewAllBtn").addEventListener("click", function(){
+    setVocabFolderFilter("__all__");
+  });
+  document.getElementById("flashAddWordsBtn").addEventListener("click", openVocabFolderPicker);
   document.getElementById("flashCard").addEventListener("click", function(){
     var review = getReviewVocab();
     if (!review.length) return;
