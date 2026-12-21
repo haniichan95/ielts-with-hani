@@ -395,3 +395,16 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .study-deck-meta{display:block;color:var(--ink-soft);font-size:.82rem;font-weight:800;margin-top:3px}
 .study-deck-card .bar{height:7px;margin-top:10px}
 .flash-empty-actions{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;margin-top:13px}
+
+/* Compact band journey at the bottom of overview */
+.band-journey{padding:16px 18px}
+.band-journey .card-head{margin-bottom:10px}
+.band-journey h3{margin:0;font-family:"Baloo 2",sans-serif;font-size:1.05rem}
+.band-journey .sub{font-size:.85rem;margin-top:2px}
+.band-journey .grid{gap:10px}
+.band-journey .band-card{padding:10px 14px;border-radius:16px}
+.band-journey .band-card .skill{font-size:.92rem}
+.band-journey .band-card .nums{font-size:.8rem}
+.band-journey .band-card .nums b{font-size:.95rem}
+.band-journey .bar{height:8px;margin-top:7px}
+.band-journey .gap-note{font-size:.8rem;margin-top:6px}
