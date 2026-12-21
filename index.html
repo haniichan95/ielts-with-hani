@@ -523,6 +523,7 @@
         <div>
           <label class="fl" for="vFolder">Folder ôn tập (không bắt buộc)</label>
           <input type="text" id="vFolder" list="vocabFolderOptions" placeholder="VD: Vocabulary in use — Unit 1" />
+          <p class="sub" style="margin:6px 0 0">Một từ có thể ở nhiều folder: nhập các folder cách nhau bằng dấu phẩy.</p>
           <datalist id="vocabFolderOptions"></datalist>
         </div>
       </div>
@@ -548,8 +549,29 @@
         <button type="button" class="btn ghost small" id="createVocabFolderBtn">+ Tạo folder</button>
         <button type="button" class="btn ghost small hidden" id="renameVocabFolderBtn">Đổi tên folder</button>
         <button type="button" class="btn danger small hidden" id="deleteVocabFolderBtn">Xóa folder</button>
+        <button type="button" class="btn small hidden" id="openVocabFolderPickerBtn">＋ Thêm từ vào folder</button>
       </div>
       <p class="status-line hidden" id="vocabFolderStatus" role="status"></p>
+
+      <div class="vocab-folder-picker hidden" id="vocabFolderPicker">
+        <div class="vocab-folder-picker-head">
+          <div>
+            <h4 id="vocabFolderPickerTitle">Thêm từ vào folder</h4>
+            <p>Tick những từ muốn cho vào folder này. Từ đã tick sẵn là từ đang có trong folder; bỏ tick rồi lưu sẽ gỡ từ khỏi folder.</p>
+          </div>
+          <span class="badge pink" id="vocabFolderPickerCount">0 từ đã chọn</span>
+        </div>
+        <div class="vocab-folder-picker-tools">
+          <input type="search" id="vocabFolderPickerSearch" placeholder="Tìm từ, nghĩa, kỹ năng hoặc folder…" aria-label="Tìm từ để thêm vào folder" />
+          <button type="button" class="btn ghost small" id="vocabFolderPickerSelectVisibleBtn">Tick tất cả đang hiện</button>
+          <button type="button" class="btn ghost small" id="vocabFolderPickerClearVisibleBtn">Bỏ tick đang hiện</button>
+        </div>
+        <div class="vocab-folder-picker-list" id="vocabFolderPickerList"></div>
+        <div class="vocab-folder-picker-actions">
+          <button type="button" class="btn small" id="saveVocabFolderPickerBtn">Lưu lựa chọn</button>
+          <button type="button" class="btn ghost small" id="cancelVocabFolderPickerBtn">Hủy</button>
+        </div>
+      </div>
     </div>
 
     <div id="vocabList" style="margin-top:10px"></div>

@@ -328,3 +328,19 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .vocab-folder-create{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
 .vocab-folder-create input{flex:1 1 260px}
 .vocab-folder-create .btn{flex:0 0 auto}
+
+/* Vocabulary folder word picker */
+.vocab-folder-picker{border:1.5px solid var(--pink-soft); border-radius:20px; padding:16px; margin-top:14px; background:var(--card)}
+.vocab-folder-picker-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap}
+.vocab-folder-picker-head h4{margin:0; font-family:"Baloo 2",sans-serif; color:var(--pink-deep); font-size:1.05rem}
+.vocab-folder-picker-head p{margin:4px 0 0; color:var(--ink-soft); font-weight:600; font-size:.9rem; line-height:1.45}
+.vocab-folder-picker-tools{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
+.vocab-folder-picker-tools input{flex:1 1 240px}
+.vocab-folder-picker-list{display:grid; gap:8px; margin-top:12px; max-height:420px; overflow:auto; padding-right:2px}
+.vocab-picker-row{display:flex; gap:12px; align-items:flex-start; border:1.5px solid var(--line); border-radius:16px; padding:11px 12px; background:var(--card-soft); cursor:pointer}
+.vocab-picker-row:has(input:checked){border-color:var(--pink); background:var(--pink-pale)}
+.vocab-picker-row input[type="checkbox"]{width:20px; height:20px; min-height:20px; margin-top:2px; accent-color:var(--pink-deep); flex:0 0 auto}
+.vocab-picker-main{min-width:0}
+.vocab-picker-word{font-weight:900; color:var(--ink)}
+.vocab-picker-meta{color:var(--ink-soft); font-weight:600; font-size:.88rem; line-height:1.45; margin-top:2px}
+.vocab-folder-picker-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}

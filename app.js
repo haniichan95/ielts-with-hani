@@ -1037,6 +1037,8 @@
   var vocabFolderFilter = "__all__";
   var renamingVocabFolder = null;
   var deleteVocabFolderArmedFor = null;
+  var vocabFolderPickerOpen = false;
+  var vocabFolderPickerSelections = {};
 
 
   function normalizeVocabFolderName(name){
@@ -1055,10 +1057,49 @@
     return clean;
   }
 
+
+  function getVocabItemFolders(item){
+    var raw = Array.isArray(item.folders) ? item.folders.slice() : [];
+    if (item.folder) raw.unshift(item.folder);
+    var seen = {};
+    return raw.map(normalizeVocabFolderName).filter(function(name){
+      var key = name.toLowerCase();
+      if (!name || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+  }
+
+  function setVocabItemFolders(item, folders){
+    var seen = {};
+    item.folders = (folders || []).map(function(name){
+      return ensureVocabFolder(name);
+    }).filter(function(name){
+      var key = name.toLowerCase();
+      if (!name || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+    item.folder = item.folders[0] || "";
+    return item.folders;
+  }
+
+  function parseVocabFolderInput(value){
+    return String(value || "").split(/[,;]/).map(normalizeVocabFolderName).filter(Boolean);
+  }
+
+  function vocabItemInFolder(item, folder){
+    return getVocabItemFolders(item).some(function(name){
+      return name.toLowerCase() === String(folder || "").toLowerCase();
+    });
+  }
+
   function getVocabFolders(){
     var seen = {};
     var folders = [];
-    (state.vocabFolders || []).concat(state.vocab.map(function(v){ return v.folder || ""; })).forEach(function(name){
+    var itemFolders = [];
+    state.vocab.forEach(function(v){ itemFolders = itemFolders.concat(getVocabItemFolders(v)); });
+    (state.vocabFolders || []).concat(itemFolders).forEach(function(name){
       var clean = normalizeVocabFolderName(name);
       var key = clean.toLowerCase();
       if (!clean || seen[key]) return;
@@ -1078,10 +1119,9 @@
     return state.vocab.map(function(v, idx){
       return { item: v, index: idx };
     }).filter(function(entry){
-      var folder = normalizeVocabFolderName(entry.item.folder);
       if (vocabFolderFilter === "__all__") return true;
-      if (vocabFolderFilter === "__unfiled__") return !folder;
-      return folder.toLowerCase() === vocabFolderFilter.toLowerCase();
+      if (vocabFolderFilter === "__unfiled__") return !getVocabItemFolders(entry.item).length;
+      return vocabItemInFolder(entry.item, vocabFolderFilter);
     });
   }
 
@@ -1123,13 +1163,13 @@
     bar.innerHTML = "";
     var choices = [
       { value: "__all__", label: "Tất cả", count: state.vocab.length },
-      { value: "__unfiled__", label: "Chưa vào folder", count: state.vocab.filter(function(v){ return !normalizeVocabFolderName(v.folder); }).length }
+      { value: "__unfiled__", label: "Chưa vào folder", count: state.vocab.filter(function(v){ return !getVocabItemFolders(v).length; }).length }
     ].concat(folders.map(function(folder){
       return {
         value: folder,
         label: "📁 " + folder,
         count: state.vocab.filter(function(v){
-          return normalizeVocabFolderName(v.folder).toLowerCase() === folder.toLowerCase();
+          return vocabItemInFolder(v, folder);
         }).length
       };
     }));
@@ -1148,17 +1188,106 @@
     var isCustomFolder = vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__";
     var renameBtn = document.getElementById("renameVocabFolderBtn");
     var deleteBtn = document.getElementById("deleteVocabFolderBtn");
+    var pickerBtn = document.getElementById("openVocabFolderPickerBtn");
     renameBtn.classList.toggle("hidden", !isCustomFolder);
     deleteBtn.classList.toggle("hidden", !isCustomFolder);
+    pickerBtn.classList.toggle("hidden", !isCustomFolder);
+    pickerBtn.textContent = vocabFolderPickerOpen ? "Đang chọn từ cho folder" : "＋ Thêm từ vào folder";
     renameBtn.textContent = renamingVocabFolder === vocabFolderFilter ? "Lưu tên mới" : "Đổi tên folder";
     deleteBtn.textContent = deleteVocabFolderArmedFor === vocabFolderFilter ? "Bấm lại để xóa folder" : "Xóa folder";
     updateVocabStats();
+    renderVocabFolderPicker();
+  }
+
+  function closeVocabFolderPicker(){
+    vocabFolderPickerOpen = false;
+    vocabFolderPickerSelections = {};
+    var picker = document.getElementById("vocabFolderPicker");
+    if (picker) picker.classList.add("hidden");
+  }
+
+  function openVocabFolderPicker(){
+    if (vocabFolderFilter === "__all__" || vocabFolderFilter === "__unfiled__"){
+      setVocabFolderStatus("Hãy chọn một folder cụ thể trước, rồi bấm “Thêm từ vào folder”.");
+      return;
+    }
+    vocabFolderPickerOpen = true;
+    vocabFolderPickerSelections = {};
+    state.vocab.forEach(function(v){
+      vocabFolderPickerSelections[v.id] = vocabItemInFolder(v, vocabFolderFilter);
+    });
+    document.getElementById("vocabFolderPickerSearch").value = "";
+    renderVocabFolders();
+    document.getElementById("vocabFolderPicker").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("vocabFolderPickerSearch").focus();
+  }
+
+  function getVocabFolderPickerVisibleItems(){
+    var query = document.getElementById("vocabFolderPickerSearch").value.trim().toLowerCase();
+    if (!query) return state.vocab.slice();
+    return state.vocab.filter(function(v){
+      var haystack = [v.word, v.pos, v.meaning, v.topic, v.skill].concat(getVocabItemFolders(v)).join(" ").toLowerCase();
+      return haystack.indexOf(query) >= 0;
+    });
+  }
+
+  function renderVocabFolderPicker(){
+    var picker = document.getElementById("vocabFolderPicker");
+    if (!picker) return;
+    var isCustomFolder = vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__";
+    if (!vocabFolderPickerOpen || !isCustomFolder){
+      picker.classList.add("hidden");
+      return;
+    }
+    picker.classList.remove("hidden");
+    document.getElementById("vocabFolderPickerTitle").textContent = "Thêm từ vào folder “" + vocabFolderFilter + "”";
+    var selectedCount = state.vocab.filter(function(v){
+      return Boolean(vocabFolderPickerSelections[v.id]);
+    }).length;
+    document.getElementById("vocabFolderPickerCount").textContent = selectedCount + " từ đã chọn";
+
+    var list = document.getElementById("vocabFolderPickerList");
+    var visible = getVocabFolderPickerVisibleItems();
+    list.innerHTML = "";
+    if (!state.vocab.length){
+      list.innerHTML = '<div class="empty">Chưa có từ nào để chọn. Hãy thêm từ ở form phía trên trước nhé.</div>';
+      return;
+    }
+    if (!visible.length){
+      list.innerHTML = '<div class="empty">Không tìm thấy từ nào khớp với ô tìm kiếm.</div>';
+      return;
+    }
+    visible.forEach(function(v){
+      var folders = getVocabItemFolders(v);
+      var label = document.createElement("label");
+      label.className = "vocab-picker-row";
+      var checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(vocabFolderPickerSelections[v.id]);
+      checkbox.setAttribute("aria-label", "Chọn từ " + v.word + " cho folder " + vocabFolderFilter);
+      checkbox.addEventListener("change", function(){
+        vocabFolderPickerSelections[v.id] = checkbox.checked;
+        renderVocabFolderPicker();
+      });
+      var main = document.createElement("span");
+      main.className = "vocab-picker-main";
+      main.innerHTML =
+        '<span class="vocab-picker-word">' + esc(v.word) + (v.pos ? " (" + esc(v.pos) + ")" : "") + "</span>" +
+        '<div class="vocab-picker-meta">' + esc(v.meaning) + " · " + esc(v.skill) +
+        (v.topic ? " · " + esc(v.topic) : "") +
+        (folders.length ? " · 📁 " + esc(folders.join(", ")) : " · Chưa vào folder") +
+        (v.known ? " · Đã thuộc ✓" : " · Đang ôn") + "</div>";
+      label.appendChild(checkbox);
+      label.appendChild(main);
+      list.appendChild(label);
+    });
   }
 
   function setVocabFolderFilter(value){
     vocabFolderFilter = value;
     renamingVocabFolder = null;
     deleteVocabFolderArmedFor = null;
+    closeVocabFolderPicker();
     flashIdx = 0;
     fillIdx = -1;
     if (!editingVocabId && value !== "__all__" && value !== "__unfiled__"){
@@ -1172,6 +1301,7 @@
   }
 
   function addVocabItem(item){
+    var folders = parseVocabFolderInput(item.folder).map(ensureVocabFolder).filter(Boolean);
     state.vocab.unshift({
       id: "voc-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
       word: String(item.word || "").trim(),
@@ -1179,7 +1309,8 @@
       meaning: String(item.meaning || "").trim(),
       topic: String(item.topic || "").trim(),
       skill: item.skill || "Writing",
-      folder: ensureVocabFolder(item.folder),
+      folder: folders[0] || "",
+      folders: folders,
       example: String(item.example || "").trim(),
       known: false
     });
@@ -1187,10 +1318,11 @@
     if (vocabFolderFilter === "__unfiled__" && added.folder){
       vocabFolderFilter = added.folder;
     } else if (vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__" &&
-               added.folder.toLowerCase() !== vocabFolderFilter.toLowerCase()){
+               !vocabItemInFolder(added, vocabFolderFilter)){
       vocabFolderFilter = added.folder || "__unfiled__";
     }
     flashIdx = 0;
+    closeVocabFolderPicker();
     saveState();
     renderVocabFolders();
     renderVocabList();
@@ -1230,7 +1362,7 @@
       skillSelect.appendChild(option);
     }
     skillSelect.value = skillValue;
-    document.getElementById("vFolder").value = item.folder || "";
+    document.getElementById("vFolder").value = getVocabItemFolders(item).join(", ");
     document.getElementById("vExample").value = item.example || "";
     setVocabEditMode(item);
     renderVocabList();
@@ -1254,14 +1386,15 @@
     current.meaning = String(item.meaning || "").trim();
     current.topic = String(item.topic || "").trim();
     current.skill = item.skill || "Writing";
-    current.folder = ensureVocabFolder(item.folder);
+    setVocabItemFolders(current, parseVocabFolderInput(item.folder));
     current.example = String(item.example || "").trim();
     if (vocabFolderFilter === "__unfiled__" && current.folder){
       vocabFolderFilter = current.folder;
     } else if (vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__" &&
-               current.folder.toLowerCase() !== vocabFolderFilter.toLowerCase()){
+               !vocabItemInFolder(current, vocabFolderFilter)){
       vocabFolderFilter = current.folder || "__unfiled__";
     }
+    closeVocabFolderPicker();
     saveState();
     renderVocabFolders();
     renderVocabList();
@@ -1283,7 +1416,7 @@
       return;
     }
     if (!entries.length){
-      box.innerHTML = '<div class="empty">Folder này chưa có từ nào. Thêm từ mới và chọn folder “' + esc(vocabFolderLabel()) + '”, hoặc bấm “Chỉnh sửa” ở một từ có sẵn để chuyển vào folder.</div>';
+      box.innerHTML = '<div class="empty">Folder này chưa có từ nào. Bấm “＋ Thêm từ vào folder” để tick các từ có sẵn, hoặc thêm từ mới ở form phía trên.</div>';
       return;
     }
 
@@ -1300,7 +1433,7 @@
         '<span class="badge ' + (v.known ? "ok" : "pink") + '">' + (v.known ? "Đã thuộc ✓" : "Đang ôn") + "</span></div>" +
         '<div class="e-meta">' + esc(v.meaning) + " · " + esc(v.skill) +
         (v.topic ? " · " + esc(v.topic) : "") +
-        (v.folder ? " · 📁 " + esc(v.folder) : "") + "</div>" +
+        (getVocabItemFolders(v).length ? " · 📁 " + esc(getVocabItemFolders(v).join(", ")) : "") + "</div>" +
         (v.example ? '<div class="e-errs">VD: ' + esc(v.example) + "</div>" : "");
 
       var actions = document.createElement("div");
@@ -1332,6 +1465,7 @@
       delBtn.textContent = "Xóa";
       delBtn.addEventListener("click", function(){
         if (editingVocabId === v.id) clearVocabEdit(true);
+        closeVocabFolderPicker();
         state.vocab.splice(idx, 1);
         saveState();
         renderVocabList();
@@ -1362,7 +1496,7 @@
     flashFlipped = false;
     var v = review[flashIdx];
     document.getElementById("flashWord").textContent = v.word;
-    document.getElementById("flashPos").textContent = (v.pos || "") + (v.topic ? " · " + v.topic : "") + (v.folder ? " · 📁 " + v.folder : "");
+    document.getElementById("flashPos").textContent = (v.pos || "") + (v.topic ? " · " + v.topic : "") + (getVocabItemFolders(v).length ? " · 📁 " + getVocabItemFolders(v).join(", ") : "");
     var back = document.getElementById("flashBack");
     back.textContent = v.meaning + (v.example ? "\nVD: " + v.example : "");
     back.style.whiteSpace = "pre-wrap";
@@ -1443,6 +1577,7 @@
   }
 
   function renderAll(){
+    closeVocabFolderPicker();
     if (editingVocabId && !state.vocab.some(function(v){ return v.id === editingVocabId; })){
       clearVocabEdit(true);
     }
@@ -1632,7 +1767,7 @@
     input.value = "";
     saveState();
     setVocabFolderFilter(folder);
-    setVocabFolderStatus(existed ? "Folder “" + folder + "” đã có sẵn, mình mở folder đó cho bạn rồi." : "Đã tạo folder “" + folder + "”. Từ mới thêm ở form trên sẽ mặc định vào folder này.");
+    setVocabFolderStatus(existed ? "Folder “" + folder + "” đã có sẵn, mình mở folder đó cho bạn rồi. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm." : "Đã tạo folder “" + folder + "”. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm; từ mới thêm ở form trên cũng sẽ mặc định vào folder này.");
   });
   document.getElementById("newVocabFolder").addEventListener("keydown", function(ev){
     if (ev.key === "Enter"){
@@ -1675,7 +1810,9 @@
       state.vocabFolders.push(next);
     }
     state.vocab.forEach(function(v){
-      if (normalizeVocabFolderName(v.folder).toLowerCase() === oldName.toLowerCase()) v.folder = next;
+      setVocabItemFolders(v, getVocabItemFolders(v).map(function(folder){
+        return folder.toLowerCase() === oldName.toLowerCase() ? next : folder;
+      }));
     });
     if (!editingVocabId) document.getElementById("vFolder").value = next;
     input.value = "";
@@ -1686,25 +1823,79 @@
   document.getElementById("deleteVocabFolderBtn").addEventListener("click", function(){
     var name = vocabFolderFilter;
     var count = state.vocab.filter(function(v){
-      return normalizeVocabFolderName(v.folder).toLowerCase() === name.toLowerCase();
+      return vocabItemInFolder(v, name);
     }).length;
     if (deleteVocabFolderArmedFor !== name){
       deleteVocabFolderArmedFor = name;
       renamingVocabFolder = null;
       renderVocabFolders();
-      setVocabFolderStatus("Bấm “Bấm lại để xóa folder” để xác nhận. " + count + " từ trong folder sẽ chuyển về “Chưa vào folder”, không bị xóa.");
+      setVocabFolderStatus("Bấm “Bấm lại để xóa folder” để xác nhận. " + count + " từ sẽ được gỡ khỏi folder này; từ vẫn còn nguyên và vẫn ở các folder khác nếu có.");
       return;
     }
     state.vocabFolders = (state.vocabFolders || []).filter(function(folder){
       return folder.toLowerCase() !== name.toLowerCase();
     });
     state.vocab.forEach(function(v){
-      if (normalizeVocabFolderName(v.folder).toLowerCase() === name.toLowerCase()) v.folder = "";
+      setVocabItemFolders(v, getVocabItemFolders(v).filter(function(folder){
+        return folder.toLowerCase() !== name.toLowerCase();
+      }));
     });
     if (!editingVocabId) document.getElementById("vFolder").value = "";
     saveState();
     setVocabFolderFilter("__unfiled__");
-    setVocabFolderStatus("Đã xóa folder “" + name + "”; các từ vẫn còn ở mục “Chưa vào folder”.");
+    setVocabFolderStatus("Đã xóa folder “" + name + "”; các từ vẫn còn nguyên.");
+  });
+  document.getElementById("openVocabFolderPickerBtn").addEventListener("click", openVocabFolderPicker);
+  document.getElementById("vocabFolderPickerSearch").addEventListener("input", renderVocabFolderPicker);
+  document.getElementById("vocabFolderPickerSelectVisibleBtn").addEventListener("click", function(){
+    getVocabFolderPickerVisibleItems().forEach(function(v){
+      vocabFolderPickerSelections[v.id] = true;
+    });
+    renderVocabFolderPicker();
+  });
+  document.getElementById("vocabFolderPickerClearVisibleBtn").addEventListener("click", function(){
+    getVocabFolderPickerVisibleItems().forEach(function(v){
+      vocabFolderPickerSelections[v.id] = false;
+    });
+    renderVocabFolderPicker();
+  });
+  document.getElementById("cancelVocabFolderPickerBtn").addEventListener("click", function(){
+    closeVocabFolderPicker();
+    renderVocabFolders();
+    setVocabFolderStatus("Đã hủy chọn từ cho folder “" + vocabFolderFilter + "”.");
+  });
+  document.getElementById("saveVocabFolderPickerBtn").addEventListener("click", function(){
+    var folder = ensureVocabFolder(vocabFolderFilter);
+    var added = 0;
+    var removed = 0;
+    state.vocab.forEach(function(v){
+      var folders = getVocabItemFolders(v);
+      var wasInFolder = vocabItemInFolder(v, folder);
+      var shouldBeInFolder = Boolean(vocabFolderPickerSelections[v.id]);
+      if (shouldBeInFolder && !wasInFolder){
+        folders.push(folder);
+        added++;
+      } else if (!shouldBeInFolder && wasInFolder){
+        folders = folders.filter(function(name){
+          return name.toLowerCase() !== folder.toLowerCase();
+        });
+        removed++;
+      }
+      setVocabItemFolders(v, folders);
+    });
+    var selectedCount = state.vocab.filter(function(v){ return vocabItemInFolder(v, folder); }).length;
+    closeVocabFolderPicker();
+    flashIdx = 0;
+    saveState();
+    renderVocabFolders();
+    renderVocabList();
+    showFlash(0);
+    newFill();
+    newTranslation();
+    refreshAll();
+    setVocabFolderStatus("Đã lưu folder “" + folder + "”: " + selectedCount + " từ" +
+      (added ? ", thêm " + added + " từ" : "") +
+      (removed ? ", gỡ " + removed + " từ" : "") + ".");
   });
   document.getElementById("flashCard").addEventListener("click", function(){
     var review = getReviewVocab();

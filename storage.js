@@ -76,12 +76,25 @@ window.HANI_STORAGE = (function(){
     });
     s.vocab.forEach(function(item){
       if (!item || typeof item !== "object") return;
-      item.folder = String(item.folder || "").trim();
-      var key = item.folder.toLowerCase();
-      if (item.folder && !folderNames[key]){
-        folderNames[key] = true;
-        s.vocabFolders.push(item.folder);
-      }
+      var rawFolders = Array.isArray(item.folders) ? item.folders.slice() : [];
+      if (item.folder) rawFolders.unshift(item.folder);
+      var itemFolderNames = {};
+      item.folders = rawFolders.map(function(name){
+        return String(name || "").trim();
+      }).filter(function(name){
+        var key = name.toLowerCase();
+        if (!name || itemFolderNames[key]) return false;
+        itemFolderNames[key] = true;
+        return true;
+      });
+      item.folder = item.folders[0] || "";
+      item.folders.forEach(function(name){
+        var key = name.toLowerCase();
+        if (!folderNames[key]){
+          folderNames[key] = true;
+          s.vocabFolders.push(name);
+        }
+      });
     });
 
     if (!s.fixedCriteria || typeof s.fixedCriteria !== "object"){
