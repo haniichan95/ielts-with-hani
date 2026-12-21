@@ -319,3 +319,12 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .entry .e-tab[aria-expanded="true"] .e-chevron{transform:rotate(180deg)}
 .entry .e-body{margin-top:6px}
 .daily-goal-text{width:100%; min-height:110px}
+
+/* Vocabulary folders */
+.vocab-folder-box{border:1.5px solid var(--line); border-radius:22px; padding:16px; margin-top:18px; background:var(--card-soft)}
+.vocab-folder-head h3{margin:0; font-family:"Baloo 2",sans-serif; color:var(--pink-deep); font-size:1.08rem}
+.vocab-folder-head p{margin:4px 0 0; color:var(--ink-soft); font-weight:600; font-size:.9rem; line-height:1.45}
+.vocab-folder-bar{margin-top:12px}
+.vocab-folder-create{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
+.vocab-folder-create input{flex:1 1 260px}
+.vocab-folder-create .btn{flex:0 0 auto}

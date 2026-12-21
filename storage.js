@@ -37,6 +37,7 @@ window.HANI_STORAGE = (function(){
         { id: "sp-2", name: "Talk about traffic problems in your city", part: "Part 3", done: 0 }
       ],
       vocab: [],
+      vocabFolders: [],
       fixedCriteria: clone(window.HANI_DATA.DEFAULT_FIXED_CRITERIA),
       teacherFeedback: [],
       teacherStyle: clone(window.HANI_DATA.DEFAULT_TEACHER_STYLE),
@@ -63,6 +64,25 @@ window.HANI_STORAGE = (function(){
     if (!Array.isArray(s.essays)) s.essays = [];
     if (!Array.isArray(s.topics)) s.topics = def.topics;
     if (!Array.isArray(s.vocab)) s.vocab = [];
+    if (!Array.isArray(s.vocabFolders)) s.vocabFolders = [];
+    var folderNames = {};
+    s.vocabFolders = s.vocabFolders.map(function(name){
+      return String(name || "").trim();
+    }).filter(function(name){
+      var key = name.toLowerCase();
+      if (!name || folderNames[key]) return false;
+      folderNames[key] = true;
+      return true;
+    });
+    s.vocab.forEach(function(item){
+      if (!item || typeof item !== "object") return;
+      item.folder = String(item.folder || "").trim();
+      var key = item.folder.toLowerCase();
+      if (item.folder && !folderNames[key]){
+        folderNames[key] = true;
+        s.vocabFolders.push(item.folder);
+      }
+    });
 
     if (!s.fixedCriteria || typeof s.fixedCriteria !== "object"){
       s.fixedCriteria = def.fixedCriteria;
