@@ -500,3 +500,39 @@ input.err-q-label{flex:1 1 160px; padding:6px 11px; border-radius:12px; font-siz
 .syn-empty p{margin:0 0 10px}
 .syn-review-card{border:1.5px solid var(--line); background:var(--card-soft); border-radius:22px; padding:18px}
 .syn-review-title{font-family:"Baloo 2",sans-serif; font-weight:800; font-size:1.3rem; color:var(--pink-deep)}
+
+/* Vocab reorganized: compact summary + accordions + one-line word rows */
+.vocab-summary-card{padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vocab-sum-pill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--card-soft);border-radius:999px;padding:6px 12px;font-weight:800;font-size:.9rem;color:var(--ink-soft)}
+.vocab-sum-pill b{color:var(--pink-deep)}
+.vocab-acc{padding:0;overflow:hidden}
+.vocab-acc-head{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:none;cursor:pointer;color:inherit;padding:16px 20px;min-height:56px;font:inherit}
+.vocab-acc-title{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:1.12rem;color:var(--ink);flex:0 1 auto}
+.vocab-acc-meta{flex:1 1 auto;min-width:0;color:var(--ink-soft);font-weight:700;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.vocab-acc-chevron{flex:0 0 auto;color:var(--pink-deep);font-weight:900;font-size:1.2rem;transition:transform .18s ease}
+.vocab-acc-head[aria-expanded="true"] .vocab-acc-chevron{transform:rotate(180deg)}
+.vocab-acc-body{padding:2px 20px 20px}
+.vocab-row{border:1.5px solid var(--line);border-radius:16px;margin-top:8px;background:var(--card-soft);overflow:hidden}
+.vocab-row.editing{border-color:var(--pink);box-shadow:0 0 0 3px var(--pink-soft)}
+.vocab-row-head{width:100%;display:flex;align-items:center;gap:9px;text-align:left;background:none;border:none;cursor:pointer;color:inherit;padding:11px 14px;min-height:48px;font:inherit}
+.vocab-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:var(--pink)}
+.vocab-dot.known{background:#3dba7a}
+.vocab-row-main{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:8px}
+.vocab-row-word{font-weight:900;white-space:nowrap}
+.vocab-row-meaning{color:var(--ink-soft);font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.vocab-row-chips{flex:0 1 auto;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.vocab-chip{font-size:.74rem;font-weight:800;border:1.5px solid var(--line);background:var(--card);color:var(--ink-soft);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.vocab-row-chevron{flex:0 0 auto;color:var(--pink-deep);font-weight:900;transition:transform .18s ease}
+.vocab-row-head[aria-expanded="true"] .vocab-row-chevron{transform:rotate(180deg)}
+.vocab-row-body{padding:0 14px 13px 33px}
+.vocab-list-pager{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.vocab-acc .study-deck-grid{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+.vocab-acc .study-deck-card{padding:10px}
+@media(max-width:640px){
+  .vocab-acc-head{padding:14px 16px}
+  .vocab-acc-body{padding:2px 16px 16px}
+  .vocab-acc-meta{display:none}
+  .vocab-acc-meta.keep{display:block;font-size:.8rem}
+  .vocab-row-chips{display:none}
+  .vocab-row-body{padding-left:14px}
+}

@@ -1134,6 +1134,57 @@
   var trPrompt = null;
   var trRequestToken = 0;
   var sentenceVocabId = null;
+  var vocabExpandedIds = {};
+  var vocabListLimit = 10;
+  var externalShowAll = false;
+
+  function setVocabSection(name, open){
+    var head = document.querySelector('[data-vocab-acc-toggle="' + name + '"]');
+    var body = document.querySelector('[data-vocab-acc-body="' + name + '"]');
+    if (!head || !body) return;
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+    body.classList.toggle("hidden", !open);
+  }
+  function openVocabSection(name, scroll){
+    setVocabSection(name, true);
+    if (scroll){
+      var el = document.querySelector('[data-vocab-acc="' + name + '"]');
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+  function forumFlashWeekStats(){
+    var log = Array.isArray(state.externalVocabLog) ? state.externalVocabLog : [];
+    var week = log.filter(function(e){ return isInCurrentWeek(e.date); });
+    return {
+      words: week.reduce(function(sum,e){ return sum + (Number(e.words) || 0); }, 0),
+      sessions: week.length,
+      latest: log.slice().sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); })[0] || null
+    };
+  }
+  function renderVocabSummary(){
+    var box = document.getElementById("vocabSummary");
+    if (!box) return;
+    var known = state.vocab.filter(function(v){ return v.known; }).length;
+    var cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 6);
+    var fresh = state.vocab.filter(function(v){
+      if (!v.addedAt) return false;
+      var d = new Date(v.addedAt + "T00:00:00");
+      return !isNaN(d) && d >= cutoff;
+    }).length;
+    var ff = forumFlashWeekStats();
+    box.innerHTML =
+      '<span class="vocab-sum-pill">📚 <b>' + state.vocab.length + '</b> từ</span>' +
+      '<span class="vocab-sum-pill">✓ Đã thuộc <b>' + known + '</b></span>' +
+      '<span class="vocab-sum-pill">🌱 Đang ôn <b>' + (state.vocab.length - known) + '</b></span>' +
+      '<span class="vocab-sum-pill">✨ Mới 7 ngày <b>' + fresh + '</b></span>' +
+      '<span class="vocab-sum-pill">🌸 Forum Flash tuần này <b>' + ff.words + ' từ · ' + ff.sessions + ' buổi</b></span>';
+    var setBadge = function(id, text){ var el = document.getElementById(id); if (el) el.textContent = text; };
+    setBadge("vocabReviewBadge", vocabFolderLabel() + " · " + getReviewVocab().length + " từ");
+    setBadge("vocabAddBadge", editingVocabId ? "Đang chỉnh sửa" : "Bấm để thêm từ");
+    setBadge("vocabFolderBadge", getVocabFolders().length + " folder");
+    setBadge("externalVocabBadge", "Tuần này: " + ff.words + " từ · " + ff.sessions + " buổi" +
+      (ff.latest ? " · gần nhất: " + (ff.latest.lesson || "Forum Flash") + (ff.latest.date ? " (" + ff.latest.date + ")" : "") : ""));
+  }
 
 
   function normalizeVocabFolderName(name){
@@ -1217,7 +1268,7 @@
     if (!folders.length){
       var empty = document.createElement("div");
       empty.className = "vocab-form-folders-empty";
-      empty.textContent = "Chưa có folder nào. Hãy tạo folder ở mục “Folder từ vựng” bên dưới trước, rồi quay lại tick chọn ở đây nhé.";
+      empty.textContent = "Chưa có folder nào. Hãy tạo folder ở mục “🗂 Folder từ vựng” bên dưới trước, rồi quay lại tick chọn ở đây nhé.";
       box.appendChild(empty);
       return;
     }
@@ -1296,6 +1347,7 @@
     document.getElementById("vocabStats").textContent =
       "Đã thuộc " + known + " / " + state.vocab.length + " từ toàn bộ · " +
       vocabFolderLabel() + ": " + reviewKnown + " / " + review.length + " từ.";
+    renderVocabSummary();
   }
 
   function setVocabFolderStatus(message){
@@ -1402,6 +1454,7 @@
       vocabFolderPickerSelections[v.id] = vocabItemInFolder(v, vocabFolderFilter);
     });
     document.getElementById("vocabFolderPickerSearch").value = "";
+    openVocabSection("folders", false);
     renderVocabFolders();
     document.getElementById("vocabFolderPicker").scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("vocabFolderPickerSearch").focus();
@@ -1435,7 +1488,7 @@
     var visible = getVocabFolderPickerVisibleItems();
     list.innerHTML = "";
     if (!state.vocab.length){
-      list.innerHTML = '<div class="empty">Chưa có từ nào để chọn. Hãy thêm từ ở form phía trên trước nhé.</div>';
+      list.innerHTML = '<div class="empty">Chưa có từ nào để chọn. Hãy thêm từ ở mục “＋ Thêm từ lạ” trước nhé.</div>';
       return;
     }
     if (!visible.length){
@@ -1470,6 +1523,7 @@
 
   function setVocabFolderFilter(value){
     vocabFolderFilter = value;
+    vocabListLimit = 10;
     renamingVocabFolder = null;
     deleteVocabFolderArmedFor = null;
     closeVocabFolderPicker();
@@ -1559,6 +1613,8 @@
     renderVocabFormFolderSelector();
     document.getElementById("vExample").value = item.example || "";
     setVocabEditMode(item);
+    setVocabSubtab("words");
+    openVocabSection("add", false);
     renderVocabList();
     document.getElementById("vocabForm").scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("vWord").focus();
@@ -1599,80 +1655,140 @@
 
   function renderVocabList(){
     var box = document.getElementById("vocabList");
+    var pager = document.getElementById("vocabListPager");
     if (editingVocabId && !state.vocab.some(function(v){ return v.id === editingVocabId; })){
       clearVocabEdit(true);
     }
     renderVocabFolders();
 
-    var entries = getFilteredVocabEntries();
+    var searchEl = document.getElementById("vocabSearch");
+    var query = searchEl ? searchEl.value.trim().toLowerCase() : "";
+    var entries = getFilteredVocabEntries().filter(function(entry){
+      if (!query) return true;
+      var v = entry.item;
+      var haystack = [v.word, v.pos, v.meaning, v.topic, v.skill, v.example].concat(getVocabItemFolders(v)).join(" ").toLowerCase();
+      return haystack.indexOf(query) >= 0;
+    });
+    var badge = document.getElementById("vocabListBadge");
+    if (badge) badge.textContent = (query || vocabFolderFilter !== "__all__")
+      ? entries.length + " / " + state.vocab.length + " từ · " + vocabFolderLabel()
+      : state.vocab.length + " từ";
+    if (pager) pager.innerHTML = "";
     if (!state.vocab.length){
-      box.innerHTML = '<div class="empty">Chưa có từ nào. Thêm từ đầu tiên từ bài luyện hoặc từ phần gợi ý của Writing AI nhé.</div>';
+      box.innerHTML = '<div class="empty">Chưa có từ nào. Mở mục “＋ Thêm từ lạ” để thêm từ đầu tiên, hoặc lưu từ gợi ý từ Writing AI nhé.</div>';
       return;
     }
     if (!entries.length){
-      box.innerHTML = '<div class="empty">Folder này chưa có từ nào. Bấm “＋ Thêm từ vào folder” để tick các từ có sẵn, hoặc thêm từ mới ở form phía trên.</div>';
+      box.innerHTML = '<div class="empty">' + (query
+        ? "Không tìm thấy từ nào khớp với “" + esc(query) + "” trong " + esc(vocabFolderLabel().toLowerCase()) + "."
+        : "Folder này chưa có từ nào. Mở mục “🗂 Folder từ vựng” rồi bấm “＋ Thêm từ vào folder” để tick các từ có sẵn.") + '</div>';
       return;
     }
 
     box.innerHTML = "";
-    entries.forEach(function(entry){
+    entries.slice(0, vocabListLimit).forEach(function(entry){
       var v = entry.item;
       var idx = entry.index;
       var isEditing = editingVocabId === v.id;
+      var expanded = Boolean(vocabExpandedIds[v.id]) || isEditing;
+      var folders = getVocabItemFolders(v);
       var div = document.createElement("div");
-      div.className = "entry" + (isEditing ? " editing" : "");
-      div.innerHTML =
-        '<div class="e-top"><span class="e-name">' + esc(v.word) +
-        (v.pos ? ' <span style="color:var(--ink-soft);font-size:.88rem">(' + esc(v.pos) + ")</span>" : "") + "</span>" +
-        '<span class="badge ' + (v.known ? "ok" : "pink") + '">' + (v.known ? "Đã thuộc ✓" : "Đang ôn") + "</span></div>" +
-        '<div class="e-meta">' + esc(v.meaning) + " · " + esc(v.skill) +
-        (v.topic ? " · " + esc(v.topic) : "") +
-        (getVocabItemFolders(v).length ? " · 📁 " + esc(getVocabItemFolders(v).join(", ")) : "") + "</div>" +
-        (v.example ? '<div class="e-errs">VD: ' + esc(v.example) + "</div>" : "");
+      div.className = "vocab-row" + (isEditing ? " editing" : "");
+      div.setAttribute("data-vocab-row", v.id);
 
-      var actions = document.createElement("div");
-      actions.className = "e-actions";
-
-      var toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "btn ghost xs";
-      toggleBtn.textContent = v.known ? "Đánh dấu cần ôn lại" : "Đã thuộc ✓";
-      toggleBtn.addEventListener("click", function(){
-        v.known = !v.known;
-        saveState();
+      var head = document.createElement("button");
+      head.type = "button";
+      head.className = "vocab-row-head";
+      head.setAttribute("aria-expanded", expanded ? "true" : "false");
+      head.setAttribute("aria-label", (expanded ? "Thu gọn từ " : "Mở chi tiết từ ") + v.word);
+      head.innerHTML =
+        '<span class="vocab-dot' + (v.known ? " known" : "") + '" title="' + (v.known ? "Đã thuộc" : "Đang ôn") + '"></span>' +
+        '<span class="vocab-row-main"><span class="vocab-row-word">' + esc(v.word) + '</span>' +
+        '<span class="vocab-row-meaning">' + esc(v.meaning) + '</span></span>' +
+        '<span class="vocab-row-chips"><span class="vocab-chip">' + esc(v.skill || "") + '</span>' +
+        folders.map(function(f){ return '<span class="vocab-chip">📁 ' + esc(f) + '</span>'; }).join("") + '</span>' +
+        '<span class="vocab-row-chevron" aria-hidden="true">⌄</span>';
+      head.addEventListener("click", function(){
+        vocabExpandedIds[v.id] = !expanded;
         renderVocabList();
-        refreshAll();
       });
+      div.appendChild(head);
 
-      var editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn ghost xs";
-      editBtn.textContent = isEditing ? "Đang chỉnh sửa ✓" : "Chỉnh sửa";
-      editBtn.setAttribute("aria-label", "Chỉnh sửa từ " + v.word);
-      editBtn.addEventListener("click", function(){
-        startEditVocab(v);
-      });
-
-      var delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "btn danger xs";
-      delBtn.textContent = "Xóa";
-      delBtn.addEventListener("click", function(){
-        if (editingVocabId === v.id) clearVocabEdit(true);
-        closeVocabFolderPicker();
-        state.vocab.splice(idx, 1);
-        saveState();
-        renderVocabList();
-        showFlash(flashIdx);
-        refreshAll();
-      });
-
-      actions.appendChild(toggleBtn);
-      actions.appendChild(editBtn);
-      actions.appendChild(delBtn);
-      div.appendChild(actions);
+      if (expanded){
+        var body = document.createElement("div");
+        body.className = "vocab-row-body";
+        body.innerHTML =
+          '<div class="e-meta">' + (v.pos ? "(" + esc(v.pos) + ") · " : "") + esc(v.meaning) + " · " + esc(v.skill) +
+          (v.topic ? " · " + esc(v.topic) : "") +
+          (folders.length ? " · 📁 " + esc(folders.join(", ")) : " · Chưa vào folder") +
+          " · " + (v.known ? "Đã thuộc ✓" : "Đang ôn") + "</div>" +
+          (v.example ? '<div class="e-errs">VD: ' + esc(v.example) + "</div>" : "");
+        var actions = document.createElement("div");
+        actions.className = "e-actions";
+        var toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "btn ghost xs";
+        toggleBtn.textContent = v.known ? "Đánh dấu cần ôn lại" : "Đã thuộc ✓";
+        toggleBtn.addEventListener("click", function(){
+          v.known = !v.known;
+          saveState();
+          renderVocabList();
+          refreshAll();
+        });
+        var editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn ghost xs";
+        editBtn.textContent = isEditing ? "Đang chỉnh sửa ✓" : "Chỉnh sửa";
+        editBtn.setAttribute("aria-label", "Chỉnh sửa từ " + v.word);
+        editBtn.addEventListener("click", function(){ startEditVocab(v); });
+        var delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn danger xs";
+        delBtn.textContent = "Xóa";
+        delBtn.addEventListener("click", function(){
+          if (editingVocabId === v.id) clearVocabEdit(true);
+          delete vocabExpandedIds[v.id];
+          closeVocabFolderPicker();
+          state.vocab.splice(idx, 1);
+          saveState();
+          renderVocabList();
+          showFlash(flashIdx);
+          refreshAll();
+        });
+        actions.appendChild(toggleBtn);
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+        body.appendChild(actions);
+        div.appendChild(body);
+      }
       box.appendChild(div);
     });
+
+    if (pager && entries.length > 10){
+      if (vocabListLimit < entries.length){
+        var moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "btn ghost small";
+        moreBtn.textContent = "Xem thêm (" + Math.min(10, entries.length - vocabListLimit) + " từ nữa · đang hiện " + Math.min(vocabListLimit, entries.length) + "/" + entries.length + ")";
+        moreBtn.addEventListener("click", function(){
+          vocabListLimit += 10;
+          renderVocabList();
+        });
+        pager.appendChild(moreBtn);
+      }
+      if (vocabListLimit > 10){
+        var lessBtn = document.createElement("button");
+        lessBtn.type = "button";
+        lessBtn.className = "btn ghost small";
+        lessBtn.textContent = "Thu gọn danh sách";
+        lessBtn.addEventListener("click", function(){
+          vocabListLimit = 10;
+          renderVocabList();
+          openVocabSection("list", true);
+        });
+        pager.appendChild(lessBtn);
+      }
+    }
   }
 
   function showFlash(i){
@@ -1681,9 +1797,9 @@
       flashIdx = 0;
       flashFlipped = false;
       document.getElementById("flashWord").textContent = state.vocab.length ? "Folder này chưa có từ" : "Chưa có từ nào";
-      document.getElementById("flashPos").textContent = state.vocab.length ? "Chọn folder khác hoặc thêm từ vào folder này nhé" : "Thêm từ đầu tiên ở form trên nhé";
+      document.getElementById("flashPos").textContent = state.vocab.length ? "Chọn folder khác hoặc thêm từ vào folder này nhé" : "Thêm từ đầu tiên ở mục “＋ Thêm từ lạ” nhé";
       document.getElementById("flashBack").classList.add("hidden");
-      document.getElementById("flashTap").textContent = state.vocab.length ? "Chọn một folder ở phía trên để bắt đầu học" : "Thêm từ đầu tiên ở form trên nhé";
+      document.getElementById("flashTap").textContent = state.vocab.length ? "Chọn một folder ở phía trên để bắt đầu học" : "Thêm từ đầu tiên ở mục “＋ Thêm từ lạ” nhé";
       document.getElementById("flashEmptyActions").classList.toggle("hidden", !state.vocab.length);
       document.getElementById("flashAddWordsBtn").classList.toggle("hidden", vocabFolderFilter === "__all__" || vocabFolderFilter === "__unfiled__");
       return;
@@ -2587,8 +2703,12 @@
           (weekWords === 0 ? " Các buổi đã ghi thuộc tuần trước nên tính vào lịch sử tuần trước, không cộng vào progress tuần này." : "")
         : "Chưa ghi buổi học nào.";
     }
+    renderVocabSummary();
+    var extPager = document.getElementById("externalVocabPager");
+    if (extPager) extPager.innerHTML = "";
     if (!state.externalVocabLog.length){ list.innerHTML = ""; return; }
-    list.innerHTML = state.externalVocabLog.slice(0, 8).map(function(entry){
+    var visibleLog = externalShowAll ? state.externalVocabLog : state.externalVocabLog.slice(0, 3);
+    list.innerHTML = visibleLog.map(function(entry){
       return '<div class="external-vocab-row"><span><b>' + esc(entry.lesson || "Forum Flash") + '</b> · ' +
         (Number(entry.words) || 0) + ' từ · ' + esc(entry.date || "") + '</span>' +
         '<span style="display:flex;gap:8px"><button type="button" class="btn ghost small" data-ext-edit="' + esc(entry.id) + '">Sửa</button>' +
@@ -2603,6 +2723,7 @@
         document.getElementById("extWords").value = entry.words || "";
         document.getElementById("extDate").value = entry.date || STORAGE.todayStr();
         document.getElementById("externalVocabSubmitBtn").textContent = "✓ Lưu thay đổi";
+        openVocabSection("external", false);
         document.getElementById("extLesson").focus();
       });
     });
@@ -2614,6 +2735,19 @@
         refreshAll();
       });
     });
+    if (extPager && state.externalVocabLog.length > 3){
+      var extToggle = document.createElement("button");
+      extToggle.type = "button";
+      extToggle.className = "btn ghost small";
+      extToggle.textContent = externalShowAll
+        ? "Thu gọn (chỉ hiện 3 buổi gần nhất)"
+        : "Xem tất cả " + state.externalVocabLog.length + " buổi";
+      extToggle.addEventListener("click", function(){
+        externalShowAll = !externalShowAll;
+        renderExternalVocab();
+      });
+      extPager.appendChild(extToggle);
+    }
   }
 
   /* =============== TỪ GẦN NGHĨA (trong tab Từ vựng) =============== */
@@ -2898,7 +3032,10 @@
     renderWeeklyCalendar();
   });
   function goToTab(tab, focusId){
-    if (tab === "vocab" && (focusId === "vWord" || focusId === "extLesson")) setVocabSubtab("words");
+    if (tab === "vocab" && (focusId === "vWord" || focusId === "extLesson")){
+      setVocabSubtab("words");
+      openVocabSection(focusId === "vWord" ? "add" : "external", false);
+    }
     var btn = document.querySelector('nav.tabs button[data-tab="' + tab + '"]');
     if (btn) btn.click();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3067,6 +3204,18 @@
   });
 
 
+  /* Vocab accordion + list search */
+  document.querySelectorAll("[data-vocab-acc-toggle]").forEach(function(head){
+    head.addEventListener("click", function(){
+      var name = head.getAttribute("data-vocab-acc-toggle");
+      setVocabSection(name, head.getAttribute("aria-expanded") !== "true");
+    });
+  });
+  document.getElementById("vocabSearch").addEventListener("input", function(){
+    vocabListLimit = 10;
+    renderVocabList();
+  });
+
   /* Vocab events */
   document.getElementById("vocabForm").addEventListener("submit", function(ev){
     ev.preventDefault();
@@ -3079,6 +3228,7 @@
       folders: getSelectedVocabFormFolders(),
       example: document.getElementById("vExample").value
     };
+    var savedVocabId = editingVocabId;
     if (editingVocabId){
       if (updateVocabItem(payload)){
         clearVocabEdit(true);
@@ -3087,16 +3237,30 @@
       } else {
         clearVocabEdit(true);
         renderVocabList();
+        savedVocabId = null;
       }
     } else {
       addVocabItem(payload);
+      savedVocabId = state.vocab.length ? state.vocab[0].id : null;
       this.reset();
       setVocabFormFolders(vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__" ? [vocabFolderFilter] : []);
     }
     setVocabFolderStatus("");
+    if (savedVocabId){
+      vocabExpandedIds[savedVocabId] = true;
+      vocabListLimit = Math.max(vocabListLimit, 10);
+      setVocabSection("add", false);
+      openVocabSection("list", false);
+      renderVocabList();
+      setTimeout(function(){
+        var row = document.querySelector('[data-vocab-row="' + savedVocabId + '"]');
+        if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    }
   });
   document.getElementById("cancelEditVocab").addEventListener("click", function(){
     clearVocabEdit(true);
+    setVocabSection("add", false);
     renderVocabList();
     setVocabFormFolders(vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__" ? [vocabFolderFilter] : []);
   });
@@ -3115,7 +3279,7 @@
     input.value = "";
     saveState();
     setVocabFolderFilter(folder);
-    setVocabFolderStatus(existed ? "Folder “" + folder + "” đã có sẵn, mình mở folder đó cho bạn rồi. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm." : "Đã tạo folder “" + folder + "”. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm; từ mới thêm ở form trên cũng sẽ mặc định vào folder này.");
+    setVocabFolderStatus(existed ? "Folder “" + folder + "” đã có sẵn, mình mở folder đó cho bạn rồi. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm." : "Đã tạo folder “" + folder + "”. Bấm “＋ Thêm từ vào folder” để tick các từ muốn thêm; từ mới thêm ở mục “＋ Thêm từ lạ” cũng sẽ mặc định vào folder này.");
   });
   document.getElementById("newVocabFolder").addEventListener("keydown", function(ev){
     if (ev.key === "Enter"){

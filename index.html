@@ -590,99 +590,15 @@
     <button type="button" data-vocab-subtab="synonyms" aria-pressed="false">≈ Từ gần nghĩa</button>
   </div>
   <div id="vocabWordsPanel">
-  <div class="card external-vocab-card">
-    <h2>Học từ vựng bên ngoài — Forum Flash</h2>
-    <p class="sub">Học xong một bài bên Forum Flash thì ghi nhanh ở đây, không cần nhập từng từ. Số từ sẽ tự cộng vào mục tiêu Từ vựng tuần trên dashboard. Từ nào lạ thì bạn vẫn take note ở phần thêm từ bên dưới như cũ.</p>
-    <form id="externalVocabForm">
-      <div class="frow">
-        <div><label class="fl" for="extLesson">Bài đã học</label><input type="text" id="extLesson" placeholder="VD: Oxford C1 — Bài 2" /></div>
-        <div><label class="fl" for="extWords">Số từ của bài</label><input type="number" id="extWords" min="1" max="500" step="1" placeholder="VD: 13" required /></div>
-        <div><label class="fl" for="extDate">Ngày học</label><input type="date" id="extDate" /></div>
-      </div>
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center">
-        <button type="submit" class="btn small" id="externalVocabSubmitBtn">＋ Ghi buổi học</button>
-        <span class="sub" id="externalVocabSummary" style="margin:0"></span>
-      </div>
-    </form>
-    <div id="externalVocabList"></div>
-  </div>
+  <div class="card vocab-summary-card" id="vocabSummary" aria-live="polite"></div>
+  <div class="card vocab-acc " data-vocab-acc="review">
+    <button type="button" class="vocab-acc-head" data-vocab-acc-toggle="review" aria-expanded="true">
+      <span class="vocab-acc-title">🎧 Ôn tập</span>
+      <span class="vocab-acc-meta" id="vocabReviewBadge"></span>
+      <span class="vocab-acc-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="vocab-acc-body" data-vocab-acc-body="review">
 
-  <div class="card">
-    <h2 id="vocabTitle">Thêm từ vựng từ bài luyện</h2>
-    <p class="sub">Từ vựng phân theo kỹ năng và theo đề / chủ đề, lấy từ bài bạn vừa luyện hoặc lưu trực tiếp từ Writing AI. Bấm “Chỉnh sửa” ở một thẻ từ để sửa lại nội dung đã lưu.</p>
-    <p class="status-line hidden" id="vocabEditStatus" role="status"></p>
-    <form id="vocabForm">
-      <div class="frow">
-        <div><label class="fl" for="vWord">Từ / cụm từ</label><input type="text" id="vWord" required placeholder="VD: congestion" /></div>
-        <div><label class="fl" for="vPos">Từ loại</label><input type="text" id="vPos" placeholder="VD: noun" /></div>
-      </div>
-      <div class="frow">
-        <div><label class="fl" for="vMeaning">Nghĩa tiếng Việt</label><input type="text" id="vMeaning" required placeholder="VD: tắc nghẽn giao thông" /></div>
-        <div><label class="fl" for="vTopic">Đề / chủ đề</label><input type="text" id="vTopic" placeholder="VD: Transport — Cam 18 Test 2" /></div>
-      </div>
-      <div class="frow">
-        <div>
-          <label class="fl" for="vSkill">Thuộc kỹ năng</label>
-          <select id="vSkill"><option>Listening</option><option>Reading</option><option>Writing</option><option>Speaking</option><option>Vocabulary in use</option></select>
-        </div>
-        <div>
-          <label class="fl" id="vFolderLabel">Folder ôn tập (không bắt buộc)</label>
-          <div id="vFolderOptions" class="vocab-form-folders" role="group" aria-labelledby="vFolderLabel"></div>
-          <p class="sub" style="margin:6px 0 0">Tick chọn trong những folder có sẵn. Một từ có thể ở nhiều folder.</p>
-        </div>
-      </div>
-      <div class="frow">
-        <div><label class="fl" for="vExample">Câu ví dụ (tiếng Anh)</label><input type="text" id="vExample" placeholder="VD: Congestion in the city centre is getting worse." /></div>
-      </div>
-      <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap">
-        <button type="submit" class="btn small" id="vocabSubmitBtn">Lưu từ</button>
-        <button type="button" class="btn ghost small hidden" id="cancelEditVocab">Hủy chỉnh sửa</button>
-      </div>
-    </form>
-
-    <div class="vocab-folder-box">
-      <div class="vocab-folder-head">
-        <div>
-          <h3>Folder từ vựng</h3>
-          <p>Chọn một folder để chỉ xem và ôn các từ trong folder đó. Không tick folder nào khi thêm từ nếu bạn chưa muốn phân loại.</p>
-        </div>
-      </div>
-      <div class="seg vocab-folder-bar" id="vocabFolderBar" role="group" aria-label="Lọc từ vựng theo folder"></div>
-      <div class="vocab-folder-create">
-        <input type="text" id="newVocabFolder" placeholder="Tên folder mới, VD: Writing Task 2 — Education" aria-label="Tên folder từ vựng mới" />
-        <button type="button" class="btn ghost small" id="createVocabFolderBtn">+ Tạo folder</button>
-        <button type="button" class="btn ghost small hidden" id="renameVocabFolderBtn">Đổi tên folder</button>
-        <button type="button" class="btn danger small hidden" id="deleteVocabFolderBtn">Xóa folder</button>
-        <button type="button" class="btn small hidden" id="openVocabFolderPickerBtn">＋ Thêm từ vào folder</button>
-      </div>
-      <p class="status-line hidden" id="vocabFolderStatus" role="status"></p>
-
-      <div class="vocab-folder-picker hidden" id="vocabFolderPicker">
-        <div class="vocab-folder-picker-head">
-          <div>
-            <h4 id="vocabFolderPickerTitle">Thêm từ vào folder</h4>
-            <p>Tick những từ muốn cho vào folder này. Từ đã tick sẵn là từ đang có trong folder; bỏ tick rồi lưu sẽ gỡ từ khỏi folder.</p>
-          </div>
-          <span class="badge pink" id="vocabFolderPickerCount">0 từ đã chọn</span>
-        </div>
-        <div class="vocab-folder-picker-tools">
-          <input type="search" id="vocabFolderPickerSearch" placeholder="Tìm từ, nghĩa, kỹ năng hoặc folder…" aria-label="Tìm từ để thêm vào folder" />
-          <button type="button" class="btn ghost small" id="vocabFolderPickerSelectVisibleBtn">Tick tất cả đang hiện</button>
-          <button type="button" class="btn ghost small" id="vocabFolderPickerClearVisibleBtn">Bỏ tick đang hiện</button>
-        </div>
-        <div class="vocab-folder-picker-list" id="vocabFolderPickerList"></div>
-        <div class="vocab-folder-picker-actions">
-          <button type="button" class="btn small" id="saveVocabFolderPickerBtn">Lưu lựa chọn</button>
-          <button type="button" class="btn ghost small" id="cancelVocabFolderPickerBtn">Hủy</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="vocabList" style="margin-top:10px"></div>
-  </div>
-
-  <div class="card">
-    <h2>Ôn tập</h2>
     <p class="sub" id="vocabStats">Đã thuộc 0 / 0 từ.</p>
 
     <div class="study-deck-picker">
@@ -706,7 +622,7 @@
     <div id="modeFlash">
       <button type="button" class="flash" id="flashCard" aria-label="Thẻ flashcard, chạm để lật">
         <div class="f-word" id="flashWord">Chưa có từ nào</div>
-        <div class="f-pos" id="flashPos">Thêm từ đầu tiên ở form trên nhé</div>
+        <div class="f-pos" id="flashPos">Thêm từ đầu tiên ở mục “＋ Thêm từ lạ” nhé</div>
         <div class="f-back hidden" id="flashBack"></div>
         <div class="f-tap" id="flashTap">Chạm để lật thẻ</div>
       </button>
@@ -762,6 +678,129 @@
       <div class="rewrite-box hidden" id="sentenceFeedback"></div>
       <h3 style="margin:20px 0 8px; font-family:'Baloo 2',sans-serif; color:var(--pink-deep)">Câu đã lưu cho từ này</h3>
       <div id="savedSentences"></div>
+    </div>
+  
+    </div>
+  </div>
+  <div class="card vocab-acc " data-vocab-acc="add">
+    <button type="button" class="vocab-acc-head" data-vocab-acc-toggle="add" aria-expanded="false">
+      <span class="vocab-acc-title">＋ Thêm từ lạ</span>
+      <span class="vocab-acc-meta" id="vocabAddBadge"></span>
+      <span class="vocab-acc-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="vocab-acc-body hidden" data-vocab-acc-body="add">
+    <h2 id="vocabTitle">Thêm từ vựng từ bài luyện</h2>
+    <p class="sub">Từ vựng phân theo kỹ năng và theo đề / chủ đề, lấy từ bài bạn vừa luyện hoặc lưu trực tiếp từ Writing AI. Bấm “Chỉnh sửa” ở một thẻ từ để sửa lại nội dung đã lưu.</p>
+    <p class="status-line hidden" id="vocabEditStatus" role="status"></p>
+    <form id="vocabForm">
+      <div class="frow">
+        <div><label class="fl" for="vWord">Từ / cụm từ</label><input type="text" id="vWord" required placeholder="VD: congestion" /></div>
+        <div><label class="fl" for="vPos">Từ loại</label><input type="text" id="vPos" placeholder="VD: noun" /></div>
+      </div>
+      <div class="frow">
+        <div><label class="fl" for="vMeaning">Nghĩa tiếng Việt</label><input type="text" id="vMeaning" required placeholder="VD: tắc nghẽn giao thông" /></div>
+        <div><label class="fl" for="vTopic">Đề / chủ đề</label><input type="text" id="vTopic" placeholder="VD: Transport — Cam 18 Test 2" /></div>
+      </div>
+      <div class="frow">
+        <div>
+          <label class="fl" for="vSkill">Thuộc kỹ năng</label>
+          <select id="vSkill"><option>Listening</option><option>Reading</option><option>Writing</option><option>Speaking</option><option>Vocabulary in use</option></select>
+        </div>
+        <div>
+          <label class="fl" id="vFolderLabel">Folder ôn tập (không bắt buộc)</label>
+          <div id="vFolderOptions" class="vocab-form-folders" role="group" aria-labelledby="vFolderLabel"></div>
+          <p class="sub" style="margin:6px 0 0">Tick chọn trong những folder có sẵn. Một từ có thể ở nhiều folder.</p>
+        </div>
+      </div>
+      <div class="frow">
+        <div><label class="fl" for="vExample">Câu ví dụ (tiếng Anh)</label><input type="text" id="vExample" placeholder="VD: Congestion in the city centre is getting worse." /></div>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap">
+        <button type="submit" class="btn small" id="vocabSubmitBtn">Lưu từ</button>
+        <button type="button" class="btn ghost small hidden" id="cancelEditVocab">Hủy chỉnh sửa</button>
+      </div>
+    </form>
+    </div>
+  </div>
+  <div class="card vocab-acc " data-vocab-acc="list">
+    <button type="button" class="vocab-acc-head" data-vocab-acc-toggle="list" aria-expanded="false">
+      <span class="vocab-acc-title">📖 Danh sách từ</span>
+      <span class="vocab-acc-meta" id="vocabListBadge"></span>
+      <span class="vocab-acc-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="vocab-acc-body hidden" data-vocab-acc-body="list">
+      <input type="search" id="vocabSearch" placeholder="Tìm từ, nghĩa, chủ đề, kỹ năng hoặc folder…" aria-label="Tìm trong danh sách từ vựng" />
+      <div id="vocabList" style="margin-top:10px"></div>
+      <div id="vocabListPager" class="vocab-list-pager"></div>
+    </div>
+  </div>
+  <div class="card vocab-acc external-vocab-card" data-vocab-acc="external">
+    <button type="button" class="vocab-acc-head" data-vocab-acc-toggle="external" aria-expanded="false">
+      <span class="vocab-acc-title">🌸 Forum Flash tracking</span>
+      <span class="vocab-acc-meta keep" id="externalVocabBadge"></span>
+      <span class="vocab-acc-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="vocab-acc-body hidden" data-vocab-acc-body="external">
+      <p class="sub">Học xong một bài bên Forum Flash thì ghi nhanh ở đây, không cần nhập từng từ. Số từ tự cộng vào mục tiêu Từ vựng của tuần chứa ngày học. Từ nào lạ thì ghi ở mục “Thêm từ lạ”.</p>
+    <form id="externalVocabForm">
+      <div class="frow">
+        <div><label class="fl" for="extLesson">Bài đã học</label><input type="text" id="extLesson" placeholder="VD: Oxford C1 — Bài 2" /></div>
+        <div><label class="fl" for="extWords">Số từ của bài</label><input type="number" id="extWords" min="1" max="500" step="1" placeholder="VD: 13" required /></div>
+        <div><label class="fl" for="extDate">Ngày học</label><input type="date" id="extDate" /></div>
+      </div>
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center">
+        <button type="submit" class="btn small" id="externalVocabSubmitBtn">＋ Ghi buổi học</button>
+        <span class="sub" id="externalVocabSummary" style="margin:0"></span>
+      </div>
+    </form>
+    <div id="externalVocabList"></div>
+    <div id="externalVocabPager" class="vocab-list-pager"></div>
+    </div>
+  </div>
+  <div class="card vocab-acc " data-vocab-acc="folders">
+    <button type="button" class="vocab-acc-head" data-vocab-acc-toggle="folders" aria-expanded="false">
+      <span class="vocab-acc-title">🗂 Folder từ vựng</span>
+      <span class="vocab-acc-meta" id="vocabFolderBadge"></span>
+      <span class="vocab-acc-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div class="vocab-acc-body hidden" data-vocab-acc-body="folders">
+    <div class="vocab-folder-box">
+      <div class="vocab-folder-head">
+        <div>
+          <h3>Folder từ vựng</h3>
+          <p>Chọn một folder để chỉ xem và ôn các từ trong folder đó. Không tick folder nào khi thêm từ nếu bạn chưa muốn phân loại.</p>
+        </div>
+      </div>
+      <div class="seg vocab-folder-bar" id="vocabFolderBar" role="group" aria-label="Lọc từ vựng theo folder"></div>
+      <div class="vocab-folder-create">
+        <input type="text" id="newVocabFolder" placeholder="Tên folder mới, VD: Writing Task 2 — Education" aria-label="Tên folder từ vựng mới" />
+        <button type="button" class="btn ghost small" id="createVocabFolderBtn">+ Tạo folder</button>
+        <button type="button" class="btn ghost small hidden" id="renameVocabFolderBtn">Đổi tên folder</button>
+        <button type="button" class="btn danger small hidden" id="deleteVocabFolderBtn">Xóa folder</button>
+        <button type="button" class="btn small hidden" id="openVocabFolderPickerBtn">＋ Thêm từ vào folder</button>
+      </div>
+      <p class="status-line hidden" id="vocabFolderStatus" role="status"></p>
+
+      <div class="vocab-folder-picker hidden" id="vocabFolderPicker">
+        <div class="vocab-folder-picker-head">
+          <div>
+            <h4 id="vocabFolderPickerTitle">Thêm từ vào folder</h4>
+            <p>Tick những từ muốn cho vào folder này. Từ đã tick sẵn là từ đang có trong folder; bỏ tick rồi lưu sẽ gỡ từ khỏi folder.</p>
+          </div>
+          <span class="badge pink" id="vocabFolderPickerCount">0 từ đã chọn</span>
+        </div>
+        <div class="vocab-folder-picker-tools">
+          <input type="search" id="vocabFolderPickerSearch" placeholder="Tìm từ, nghĩa, kỹ năng hoặc folder…" aria-label="Tìm từ để thêm vào folder" />
+          <button type="button" class="btn ghost small" id="vocabFolderPickerSelectVisibleBtn">Tick tất cả đang hiện</button>
+          <button type="button" class="btn ghost small" id="vocabFolderPickerClearVisibleBtn">Bỏ tick đang hiện</button>
+        </div>
+        <div class="vocab-folder-picker-list" id="vocabFolderPickerList"></div>
+        <div class="vocab-folder-picker-actions">
+          <button type="button" class="btn small" id="saveVocabFolderPickerBtn">Lưu lựa chọn</button>
+          <button type="button" class="btn ghost small" id="cancelVocabFolderPickerBtn">Hủy</button>
+        </div>
+      </div>
+    </div>
     </div>
   </div>
   </div><!-- /vocabWordsPanel -->
