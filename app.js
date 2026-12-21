@@ -92,13 +92,68 @@
   });
 
   /* =============== GOALS =============== */
+  function parseLocalDate(value){
+    if (!value) return null;
+    var text = String(value).slice(0, 10);
+    var parts = text.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(function(n){ return !n; })) return null;
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+
+  function currentWeekRange(){
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var mondayOffset = (today.getDay() + 6) % 7;
+    var start = new Date(today);
+    start.setDate(today.getDate() - mondayOffset);
+    var end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    return { start: start, end: end, today: today, daysLeft: 7 - mondayOffset };
+  }
+
+  function isInCurrentWeek(value){
+    var date = parseLocalDate(value);
+    if (!date) return false;
+    var range = currentWeekRange();
+    return date >= range.start && date <= range.end;
+  }
+
+  function countThisWeek(items, dateField){
+    return (items || []).filter(function(item){
+      return isInCurrentWeek(item && item[dateField]);
+    }).length;
+  }
+
   function weekDone(key){
-    if (key === "listening") return state.practice.Listening.length;
-    if (key === "reading") return state.practice.Reading.length;
-    if (key === "writing") return state.essays.length;
-    if (key === "speaking") return state.topics.reduce(function(a, t){ return a + Number(t.done || 0); }, 0);
-    if (key === "vocab") return state.vocab.length;
+    if (key === "listening") return countThisWeek(state.practice.Listening, "date");
+    if (key === "reading") return countThisWeek(state.practice.Reading, "date");
+    if (key === "writing") return countThisWeek(state.essays, "date");
+    if (key === "speaking") return (state.speakingLog || []).filter(isInCurrentWeek).length;
+    if (key === "vocab") return countThisWeek(state.vocab, "addedAt");
     return 0;
+  }
+
+  function weeklyGoalItems(){
+    return DATA.WEEK_DEFS.map(function(def){
+      var done = weekDone(def.key);
+      var goal = Math.max(0, Number(state.goalsWeek[def.key]) || 0);
+      var pct = goal > 0 ? Math.min(100, Math.round(done / goal * 100)) : 100;
+      return {
+        def: def,
+        done: done,
+        goal: goal,
+        pct: pct,
+        remain: Math.max(0, goal - done),
+        isDone: goal === 0 || done >= goal
+      };
+    });
+  }
+
+  function openWeeklyGoalTarget(item){
+    var tabBtn = document.querySelector('nav.tabs button[data-tab="' + item.def.tab + '"]');
+    if (tabBtn) tabBtn.click();
+    if (item.def.tab === "practice" && item.def.skill) setSkill(item.def.skill);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function stepperRow(def, store, refresh){
@@ -155,11 +210,20 @@
     return row;
   }
 
-  function renderGoals(){
-    var wg = document.getElementById("weeklyGoals");
-    wg.innerHTML = "";
-    DATA.WEEK_DEFS.forEach(function(d){ wg.appendChild(stepperRow(d, state.goalsWeek, refreshAll)); });
+  function refreshWeeklyGoals(){
+    renderGoals();
+    refreshAll();
+  }
 
+  function renderGoals(){
+    ["weeklyGoals", "overviewWeeklyGoals"].forEach(function(id){
+      var box = document.getElementById(id);
+      if (!box) return;
+      box.innerHTML = "";
+      DATA.WEEK_DEFS.forEach(function(d){
+        box.appendChild(stepperRow(d, state.goalsWeek, refreshWeeklyGoals));
+      });
+    });
     renderDailyGoal();
   }
 
@@ -173,21 +237,69 @@
     }
   }
 
+  function formatWeekDate(date){
+    return date.getDate() + "/" + (date.getMonth() + 1);
+  }
+
   function renderWeekProgress(){
     var box = document.getElementById("weekProgress");
+    if (!box) return;
+    var items = weeklyGoalItems();
+    var activeItems = items.filter(function(item){ return item.goal > 0; });
+    var overallPct = activeItems.length ? Math.round(activeItems.reduce(function(sum, item){
+      return sum + item.pct;
+    }, 0) / activeItems.length) : 100;
+    var doneGroups = activeItems.filter(function(item){ return item.isDone; }).length;
+    var range = currentWeekRange();
+    var priority = { writing: 0, speaking: 1, listening: 2, reading: 3, vocab: 4 };
+    var next = activeItems.filter(function(item){ return !item.isDone; }).sort(function(a, b){
+      if (a.pct !== b.pct) return a.pct - b.pct;
+      return priority[a.def.key] - priority[b.def.key];
+    })[0];
+
     box.innerHTML = "";
-    DATA.WEEK_DEFS.forEach(function(d){
-      var done = weekDone(d.key);
-      var goal = state.goalsWeek[d.key];
-      var pct = goal > 0 ? Math.min(100, Math.round(done / goal * 100)) : 100;
-      var row = document.createElement("div");
-      row.className = "goal-row";
-      row.innerHTML = '<div class="g-info"><div class="g-name"></div><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
-        '<div style="font-family:\'Baloo 2\';font-weight:800;color:var(--pink-deep);white-space:nowrap"></div>';
-      row.querySelector(".g-name").textContent = d.name;
-      row.lastElementChild.textContent = done + " / " + goal;
-      box.appendChild(row);
+    var summary = document.createElement("div");
+    summary.className = "weekly-summary";
+    var summaryText = activeItems.length
+      ? "Đã đạt " + doneGroups + "/" + activeItems.length + " nhóm mục tiêu. " +
+        (next ? "Ưu tiên tiếp theo là " + next.def.shortName + " (còn " + next.remain + " " + next.def.unitLabel + ")." : "Bạn đã hoàn thành mục tiêu tuần rồi, giỏi lắm!")
+      : "Bạn chưa đặt mục tiêu tuần nào. Bấm “Chỉnh mục tiêu” để bắt đầu nhé.";
+    summary.innerHTML =
+      '<div class="weekly-ring" style="--weekly-pct:' + overallPct + '%"><div class="weekly-ring-inner"><b>' + overallPct + '%</b><span>tuần này</span></div></div>' +
+      '<div class="weekly-summary-main"><h3>Tuần ' + formatWeekDate(range.start) + '–' + formatWeekDate(range.end) + ' · còn ' + range.daysLeft + ' ngày</h3>' +
+      '<p>' + esc(summaryText) + '</p></div>';
+
+    var nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "weekly-next" + (next ? "" : " done");
+    nextBtn.textContent = next
+      ? "Tiếp theo: " + next.remain + " " + next.def.unitLabel + " " + next.def.shortName + " →"
+      : "Đã xong mục tiêu tuần ✓";
+    if (next){
+      nextBtn.addEventListener("click", function(){ openWeeklyGoalTarget(next); });
+    } else {
+      nextBtn.disabled = true;
+    }
+    summary.querySelector(".weekly-summary-main").appendChild(nextBtn);
+    box.appendChild(summary);
+
+    var grid = document.createElement("div");
+    grid.className = "weekly-grid";
+    items.forEach(function(item){
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "weekly-mini" + (item.isDone && item.goal > 0 ? " is-done" : "");
+      card.setAttribute("aria-label", "Mở phần " + item.def.shortName + ": " + item.done + " trên " + item.goal);
+      card.innerHTML =
+        '<span class="weekly-icon">' + esc(item.def.icon) + '</span>' +
+        '<span class="weekly-mini-name">' + esc(item.def.shortName) + '</span>' +
+        '<span class="weekly-mini-num">' + item.done + '/' + item.goal + (item.isDone && item.goal > 0 ? ' ✓' : '') + '</span>' +
+        '<span class="weekly-mini-remain">' + (item.goal === 0 ? 'không đặt mục tiêu' : item.isDone ? 'đã đạt' : 'còn ' + item.remain + ' ' + item.def.unitLabel) + '</span>' +
+        '<span class="bar"><i style="width:' + item.pct + '%"></i></span>';
+      card.addEventListener("click", function(){ openWeeklyGoalTarget(item); });
+      grid.appendChild(card);
     });
+    box.appendChild(grid);
   }
 
   function renderTodayPlan(){
@@ -216,7 +328,7 @@
     document.getElementById("stEssays").textContent = state.essays.length;
     var known = state.vocab.filter(function(v){ return v.known; }).length;
     document.getElementById("stVocab").innerHTML = known + '<span style="font-size:1.1rem;color:var(--ink-faint)"> / ' + state.vocab.length + "</span>";
-    document.getElementById("stSpeaking").textContent = weekDone("speaking");
+    document.getElementById("stSpeaking").textContent = state.topics.reduce(function(a, t){ return a + Number(t.done || 0); }, 0);
     if (typeof updateVocabStats === "function") updateVocabStats();
     renderTopErr("Listening", document.getElementById("topErrListening"));
     renderTopErr("Reading", document.getElementById("topErrReading"));
@@ -1319,6 +1431,7 @@
       skill: item.skill || "Writing",
       folder: folders[0] || "",
       folders: folders,
+      addedAt: STORAGE.todayStr(),
       example: String(item.example || "").trim(),
       known: false
     });
@@ -2067,6 +2180,8 @@
       return;
     }
     state.topics[currentTopic].done++;
+    if (!Array.isArray(state.speakingLog)) state.speakingLog = [];
+    state.speakingLog.unshift(STORAGE.todayStr());
     saveState();
     renderTopics();
     refreshAll();
@@ -2079,6 +2194,15 @@
     document.getElementById("spTopic").value = "";
     saveState();
     renderTopics();
+  });
+
+  document.getElementById("toggleWeeklyGoalEditor").addEventListener("click", function(){
+    var editor = document.getElementById("weeklyGoalEditor");
+    var willOpen = editor.classList.contains("hidden");
+    editor.classList.toggle("hidden", !willOpen);
+    this.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    this.textContent = willOpen ? "Đóng chỉnh mục tiêu" : "Chỉnh mục tiêu";
+    if (willOpen) editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
   /* Daily goal (self-written) */

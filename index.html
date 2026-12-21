@@ -53,10 +53,20 @@
     <div class="grid c2" id="bandGrid"></div>
   </div>
 
-  <div class="card">
-    <h2>Tuần này của bạn</h2>
-    <p class="sub">Tiến độ tự chạy theo số bài bạn ghi ở tab Luyện đề, Writing, Speaking và Từ vựng. Chỉnh mục tiêu ở tab “Mục tiêu tuần &amp; daily”.</p>
+  <div class="card weekly-dashboard-card">
+    <div class="card-head">
+      <div>
+        <h2>Tuần này của bạn</h2>
+        <p class="sub">Chỉ đếm hoạt động từ thứ Hai đến Chủ nhật của tuần hiện tại. Bấm vào từng ô để đi tới phần luyện tương ứng.</p>
+      </div>
+      <button type="button" class="btn ghost small" id="toggleWeeklyGoalEditor" aria-expanded="false">Chỉnh mục tiêu</button>
+    </div>
     <div id="weekProgress"></div>
+    <div class="weekly-goal-editor hidden" id="weeklyGoalEditor">
+      <h3>Chỉnh mục tiêu tuần</h3>
+      <p>Bấm + / − hoặc gõ số. Thay đổi được lưu ngay và dashboard phía trên cập nhật theo.</p>
+      <div id="overviewWeeklyGoals"></div>
+    </div>
   </div>
 
   <div class="grid c4" style="margin-top:18px">
@@ -84,7 +94,7 @@
 <section class="page" id="page-goals" role="tabpanel">
   <div class="card">
     <h2>Mục tiêu tuần — tự tùy chỉnh</h2>
-    <p class="sub">Bấm + / − hoặc gõ số để đổi mục tiêu. Tiến độ tuần ở tab Tổng quan và gợi ý hôm nay bên dưới sẽ chạy theo đúng con số này.</p>
+    <p class="sub">Bấm + / − hoặc gõ số để đổi mục tiêu. Dashboard ở tab Tổng quan chỉ đếm hoạt động trong tuần hiện tại và sẽ cập nhật theo đúng con số này.</p>
     <div id="weeklyGoals"></div>
   </div>
 

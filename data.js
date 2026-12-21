@@ -11,11 +11,11 @@ window.HANI_DATA = {
   ],
 
   WEEK_DEFS: [
-    { key: "listening", name: "Bài Listening", unit: "bài / tuần", hint: "Đếm theo số bài ghi ở tab Luyện đề" },
-    { key: "reading", name: "Bài Reading", unit: "bài / tuần", hint: "Đếm theo số bài ghi ở tab Luyện đề" },
-    { key: "writing", name: "Bài Writing chấm AI", unit: "bài / tuần", hint: "Đếm theo số bài đã chấm ở tab Writing AI" },
-    { key: "speaking", name: "Chủ đề Speaking", unit: "chủ đề / tuần", hint: "Đếm theo số lần đánh dấu đã luyện xong" },
-    { key: "vocab", name: "Từ vựng mới", unit: "từ / tuần", hint: "Đếm theo số từ thêm ở tab Từ vựng" }
+    { key: "listening", name: "Bài Listening", shortName: "Listening", icon: "L", unit: "bài / tuần", unitLabel: "bài", tab: "practice", skill: "Listening", hint: "Đếm bài Listening ghi trong tuần này" },
+    { key: "reading", name: "Bài Reading", shortName: "Reading", icon: "R", unit: "bài / tuần", unitLabel: "bài", tab: "practice", skill: "Reading", hint: "Đếm bài Reading ghi trong tuần này" },
+    { key: "writing", name: "Bài Writing chấm AI", shortName: "Writing", icon: "W", unit: "bài / tuần", unitLabel: "bài", tab: "writing", hint: "Đếm bài Writing đã chấm trong tuần này" },
+    { key: "speaking", name: "Chủ đề Speaking", shortName: "Speaking", icon: "S", unit: "chủ đề / tuần", unitLabel: "topic", tab: "speaking", hint: "Đếm lượt Speaking đánh dấu xong trong tuần này" },
+    { key: "vocab", name: "Từ vựng mới", shortName: "Từ vựng", icon: "V", unit: "từ / tuần", unitLabel: "từ", tab: "vocab", hint: "Đếm từ mới thêm trong tuần này" }
   ],
 
   DAILY_DEFS: [

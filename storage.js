@@ -38,6 +38,7 @@ window.HANI_STORAGE = (function(){
       ],
       vocab: [],
       vocabFolders: [],
+      speakingLog: [],
       fixedCriteria: clone(window.HANI_DATA.DEFAULT_FIXED_CRITERIA),
       teacherFeedback: [],
       teacherStyle: clone(window.HANI_DATA.DEFAULT_TEACHER_STYLE),
@@ -65,6 +66,7 @@ window.HANI_STORAGE = (function(){
     if (!Array.isArray(s.topics)) s.topics = def.topics;
     if (!Array.isArray(s.vocab)) s.vocab = [];
     if (!Array.isArray(s.vocabFolders)) s.vocabFolders = [];
+    if (!Array.isArray(s.speakingLog)) s.speakingLog = [];
     var folderNames = {};
     s.vocabFolders = s.vocabFolders.map(function(name){
       return String(name || "").trim();
@@ -91,6 +93,7 @@ window.HANI_STORAGE = (function(){
       if (!Array.isArray(item.sentences)) item.sentences = [];
       if (!Array.isArray(item.translationPrompts)) item.translationPrompts = [];
       if (!Array.isArray(item.translationAttempts)) item.translationAttempts = [];
+      if (!item.addedAt) item.addedAt = todayStr();
       item.folders.forEach(function(name){
         var key = name.toLowerCase();
         if (!folderNames[key]){
