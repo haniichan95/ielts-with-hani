@@ -312,6 +312,7 @@
   function refreshAll(){
     renderBands();
     renderWeekProgress();
+    renderTodayCard();
     renderWeeklyCalendar();
     renderWeeklyHistory();
     renderStats();
@@ -2145,6 +2146,92 @@
     if (!state.weeklyHistory || typeof state.weeklyHistory !== "object") state.weeklyHistory = {};
   }
 
+  function studyDateSet(){
+    var set = {};
+    function add(v){ var d = parseLocalDate(v); if (d) set[weekKeyOf(d) + "|" + d.getDay()] = d; }
+    function addDate(v){
+      var d = parseLocalDate(v);
+      if (d) set[d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()] = true;
+    }
+    (state.practice.Listening || []).forEach(function(x){ addDate(x.date); });
+    (state.practice.Reading || []).forEach(function(x){ addDate(x.date); });
+    (state.essays || []).forEach(function(x){ addDate(x.date); });
+    (state.speakingLog || []).forEach(addDate);
+    (state.vocab || []).forEach(function(x){ addDate(x.addedAt); });
+    (state.externalVocabLog || []).forEach(function(x){ addDate(x.date); });
+    return set;
+  }
+
+  function computeStreak(){
+    var set = studyDateSet();
+    function key(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var cursor = new Date(today);
+    var studiedToday = !!set[key(today)];
+    if (!studiedToday) cursor.setDate(cursor.getDate() - 1);
+    var current = 0;
+    while (set[key(cursor)]){ current++; cursor.setDate(cursor.getDate() - 1); }
+    var best = 0, run = 0;
+    var start = new Date(today); start.setDate(start.getDate() - 370);
+    for (var d = new Date(start); d <= today; d.setDate(d.getDate() + 1)){
+      if (set[key(d)]){ run++; if (run > best) best = run; } else run = 0;
+    }
+    return { current: current, best: Math.max(best, current), studiedToday: studiedToday };
+  }
+
+  function renderTodayCard(){
+    var box = document.getElementById("todayTasks");
+    if (!box) return;
+    ensureWeeklyPlan();
+    var todayIdx = (new Date().getDay() + 6) % 7;
+    var doneIds = state.weeklyPlanDone.ids || [];
+    var title = document.getElementById("todayTitle");
+    if (title) title.textContent = "Hôm nay · " + CAL_DAYS[todayIdx] + " " + formatWeekDate(new Date());
+    var streakEl = document.getElementById("streakLine");
+    if (streakEl){
+      var streak = computeStreak();
+      streakEl.textContent = streak.current > 0
+        ? "🔥 Học liên tục " + streak.current + " ngày" + (streak.best > streak.current ? " · kỷ lục " + streak.best + " ngày" : "") +
+          (streak.studiedToday ? " — hôm nay đã học rồi!" : " — học một chút hôm nay để giữ streak nhé!")
+        : "🔥 Chưa có streak — học một bài hoặc ghi một buổi từ vựng hôm nay để bắt đầu nhé!";
+    }
+    var overdue = [];
+    for (var d = 0; d < todayIdx; d++){
+      state.weeklyPlan[d].forEach(function(item){
+        if (doneIds.indexOf(item.id) === -1) overdue.push({ item: item, day: d });
+      });
+    }
+    function taskRow(item, label){
+      var done = doneIds.indexOf(item.id) !== -1;
+      return '<label class="cal-task today-task' + (done ? " done" : "") + '"><input type="checkbox" data-today-done="' + esc(item.id) + '"' + (done ? " checked" : "") + ' /> <span>' + esc(item.text) + (label ? ' <em>(' + label + ')</em>' : "") + '</span></label>';
+    }
+    var html = "";
+    if (overdue.length){
+      html += '<p class="today-overdue-title">⚠ Chưa làm từ đầu tuần (' + overdue.length + ' việc)</p>' +
+        overdue.map(function(o){ return taskRow(o.item, CAL_SHORT[o.day]); }).join("");
+    }
+    var todayItems = state.weeklyPlan[todayIdx];
+    html += todayItems.length
+      ? todayItems.map(function(item){ return taskRow(item, ""); }).join("")
+      : '<p class="cal-empty">Hôm nay lịch trống — nghỉ ngơi hoặc bù bài còn thiếu nhé.</p>';
+    var remaining = overdue.length + todayItems.filter(function(i){ return doneIds.indexOf(i.id) === -1; }).length;
+    if (remaining === 0 && (overdue.length || todayItems.length)){
+      html += '<p class="today-done-msg">🎉 Xong hết việc hôm nay rồi, giỏi lắm!</p>';
+    }
+    box.innerHTML = html;
+    box.querySelectorAll("[data-today-done]").forEach(function(cb){
+      cb.addEventListener("change", function(){
+        var id = cb.getAttribute("data-today-done");
+        var ids = state.weeklyPlanDone.ids;
+        if (cb.checked && ids.indexOf(id) === -1) ids.push(id);
+        if (!cb.checked) state.weeklyPlanDone.ids = ids.filter(function(x){ return x !== id; });
+        saveState();
+        renderTodayCard();
+        renderWeeklyCalendar();
+      });
+    });
+  }
+
   function renderWeeklyCalendar(){
     var box = document.getElementById("weeklyCalendar");
     if (!box) return;
@@ -2181,6 +2268,7 @@
         if (!cb.checked) state.weeklyPlanDone.ids = ids.filter(function(x){ return x !== id; });
         saveState();
         renderWeeklyCalendar();
+        renderTodayCard();
       });
     });
     box.querySelectorAll("[data-cal-text]").forEach(function(inp){
@@ -2399,6 +2487,20 @@
     calendarEditing = !calendarEditing;
     renderWeeklyCalendar();
   });
+  function goToTab(tab, focusId){
+    var btn = document.querySelector('nav.tabs button[data-tab="' + tab + '"]');
+    if (btn) btn.click();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (focusId){
+      setTimeout(function(){
+        var el = document.getElementById(focusId);
+        if (el){ el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus(); }
+      }, 80);
+    }
+  }
+  document.getElementById("quickPracticeBtn").addEventListener("click", function(){ goToTab("practice", "pName"); });
+  document.getElementById("quickVocabBtn").addEventListener("click", function(){ goToTab("vocab", "vWord"); });
+  document.getElementById("quickExternalBtn").addEventListener("click", function(){ goToTab("vocab", "extLesson"); });
   document.getElementById("regenWeeklyPlanBtn").addEventListener("click", function(){
     ensureWeeklyPlan();
     state.weeklyPlan = suggestedWeeklyPlan();
