@@ -1035,6 +1035,8 @@
   var trIdx = 0;
   var editingVocabId = null;
   var vocabFolderFilter = "__all__";
+  var renamingVocabFolder = null;
+  var deleteVocabFolderArmedFor = null;
 
 
   function normalizeVocabFolderName(name){
@@ -1144,13 +1146,19 @@
     });
 
     var isCustomFolder = vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__";
-    document.getElementById("renameVocabFolderBtn").classList.toggle("hidden", !isCustomFolder);
-    document.getElementById("deleteVocabFolderBtn").classList.toggle("hidden", !isCustomFolder);
+    var renameBtn = document.getElementById("renameVocabFolderBtn");
+    var deleteBtn = document.getElementById("deleteVocabFolderBtn");
+    renameBtn.classList.toggle("hidden", !isCustomFolder);
+    deleteBtn.classList.toggle("hidden", !isCustomFolder);
+    renameBtn.textContent = renamingVocabFolder === vocabFolderFilter ? "Lưu tên mới" : "Đổi tên folder";
+    deleteBtn.textContent = deleteVocabFolderArmedFor === vocabFolderFilter ? "Bấm lại để xóa folder" : "Xóa folder";
     updateVocabStats();
   }
 
   function setVocabFolderFilter(value){
     vocabFolderFilter = value;
+    renamingVocabFolder = null;
+    deleteVocabFolderArmedFor = null;
     flashIdx = 0;
     fillIdx = -1;
     if (!editingVocabId && value !== "__all__" && value !== "__unfiled__"){
@@ -1585,11 +1593,13 @@
     if (editingVocabId){
       if (updateVocabItem(payload)){
         clearVocabEdit(true);
+        renderVocabList();
         if (vocabFolderFilter !== "__all__" && vocabFolderFilter !== "__unfiled__"){
           document.getElementById("vFolder").value = vocabFolderFilter;
         }
       } else {
         clearVocabEdit(true);
+        renderVocabList();
       }
     } else {
       addVocabItem(payload);
@@ -1632,11 +1642,21 @@
   });
   document.getElementById("renameVocabFolderBtn").addEventListener("click", function(){
     var oldName = vocabFolderFilter;
-    var next = window.prompt("Đổi tên folder “" + oldName + "” thành:", oldName);
-    if (next === null) return;
-    next = normalizeVocabFolderName(next);
+    var input = document.getElementById("newVocabFolder");
+    if (renamingVocabFolder !== oldName){
+      renamingVocabFolder = oldName;
+      deleteVocabFolderArmedFor = null;
+      input.value = oldName;
+      renderVocabFolders();
+      setVocabFolderStatus("Sửa tên trong ô phía trên rồi bấm “Lưu tên mới”.");
+      input.focus();
+      input.select();
+      return;
+    }
+    var next = normalizeVocabFolderName(input.value);
     if (!next){
       setVocabFolderStatus("Tên folder không được để trống.");
+      input.focus();
       return;
     }
     var duplicate = getVocabFolders().some(function(folder){
@@ -1644,6 +1664,8 @@
     });
     if (duplicate){
       setVocabFolderStatus("Đã có folder “" + next + "” rồi, hãy chọn tên khác nhé.");
+      input.focus();
+      input.select();
       return;
     }
     state.vocabFolders = (state.vocabFolders || []).map(function(folder){
@@ -1656,6 +1678,7 @@
       if (normalizeVocabFolderName(v.folder).toLowerCase() === oldName.toLowerCase()) v.folder = next;
     });
     if (!editingVocabId) document.getElementById("vFolder").value = next;
+    input.value = "";
     saveState();
     setVocabFolderFilter(next);
     setVocabFolderStatus("Đã đổi tên folder thành “" + next + "”.");
@@ -1665,7 +1688,13 @@
     var count = state.vocab.filter(function(v){
       return normalizeVocabFolderName(v.folder).toLowerCase() === name.toLowerCase();
     }).length;
-    if (!window.confirm("Xóa folder “" + name + "”? " + count + " từ trong folder sẽ chuyển về “Chưa vào folder”, không bị xóa.")) return;
+    if (deleteVocabFolderArmedFor !== name){
+      deleteVocabFolderArmedFor = name;
+      renamingVocabFolder = null;
+      renderVocabFolders();
+      setVocabFolderStatus("Bấm “Bấm lại để xóa folder” để xác nhận. " + count + " từ trong folder sẽ chuyển về “Chưa vào folder”, không bị xóa.");
+      return;
+    }
     state.vocabFolders = (state.vocabFolders || []).filter(function(folder){
       return folder.toLowerCase() !== name.toLowerCase();
     });
