@@ -1690,6 +1690,10 @@
   }
 
   function getVocabAiKey(){
+    if (STORAGE.getAiProvider() === "shop"){
+      var shopInput = document.getElementById("shopKey");
+      return (shopInput && shopInput.value.trim()) || STORAGE.getShopKey() || "";
+    }
     var input = document.getElementById("gemKey");
     return (input && input.value.trim()) || STORAGE.getGeminiKey() || "";
   }
@@ -1704,7 +1708,18 @@
 
   function callVocabGeminiJson(prompt){
     var key = getVocabAiKey();
-    if (!key) return Promise.reject(new Error("Chưa có Gemini API key. Hãy dán key ở tab Writing trước nhé."));
+    if (!key) return Promise.reject(new Error(STORAGE.getAiProvider() === "shop"
+      ? "Chưa có API key ShopAIKey. Hãy dán key ở tab Writing trước nhé."
+      : "Chưa có Gemini API key. Hãy dán key ở tab Writing trước nhé."));
+    if (STORAGE.getAiProvider() === "shop"){
+      var shopModelSel = document.getElementById("shopModel");
+      var shopModel = (shopModelSel && shopModelSel.value) || STORAGE.getShopModel();
+      return STORAGE.callShopChat(key, shopModel, [{ text: prompt }], 0.25, 1400).then(function(res){
+        var parsed = parseVocabAiJson(res.text);
+        parsed._model = res.model;
+        return parsed;
+      });
+    }
     var selected = document.getElementById("gemModel") ? document.getElementById("gemModel").value : "";
     var models = [];
     [selected, "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash"].forEach(function(model){

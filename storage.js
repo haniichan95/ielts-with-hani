@@ -7,6 +7,10 @@ window.HANI_STORAGE = (function(){
   var GEM_KEY_STORAGE = "ielts_hani_gemini_key";
   var GEM_REMEMBER_STORAGE = "ielts_hani_gemini_remember";
   var GEM_MODEL_STORAGE = "ielts_hani_gemini_model";
+  var AI_PROVIDER_STORAGE = "ielts_hani_ai_provider";
+  var SHOP_KEY_STORAGE = "ielts_hani_shopaikey_key";
+  var SHOP_MODEL_STORAGE = "ielts_hani_shopaikey_model";
+  var SHOP_API_BASE = "https://api.shopaikey.com";
   var CLOUD_CFG_KEY = "ielts_hani_supabase_cfg_v1";
 
   var pushTimer = null;
@@ -196,6 +200,145 @@ window.HANI_STORAGE = (function(){
   }
   function saveGeminiModel(model){
     if (model) localStorage.setItem(GEM_MODEL_STORAGE, model);
+  }
+
+  /* AI provider: "gemini" (Google key) or "shop" (ShopAIKey) */
+  function getShopKey(){
+    return localStorage.getItem(SHOP_KEY_STORAGE) || "";
+  }
+  function saveShopKey(key){
+    if (key) localStorage.setItem(SHOP_KEY_STORAGE, key);
+    else localStorage.removeItem(SHOP_KEY_STORAGE);
+  }
+  function getShopModel(){
+    return localStorage.getItem(SHOP_MODEL_STORAGE) || "claude-opus-4-8";
+  }
+  function saveShopModel(model){
+    if (model) localStorage.setItem(SHOP_MODEL_STORAGE, model);
+  }
+  function getAiProvider(){
+    var v = localStorage.getItem(AI_PROVIDER_STORAGE);
+    if (v === "shop" || v === "gemini") return v;
+    return getShopKey() ? "shop" : "gemini";
+  }
+  function saveAiProvider(provider){
+    localStorage.setItem(AI_PROVIDER_STORAGE, provider === "shop" ? "shop" : "gemini");
+  }
+
+  function shopFriendlyError(status, detailText){
+    var detail = String(detailText || "");
+    var msg;
+    if (status === 401){
+      msg = "Key ShopAIKey không đúng hoặc đã bị xóa. Hãy kiểm tra lại key đã dán ở tab Writing.";
+    } else if (status === 403 || status === 404){
+      msg = "Model đang chọn không thuộc nhóm của key ShopAIKey này. Hãy đổi model ở ô chọn model (tab Writing), hoặc tạo key đúng nhóm model trên shop rồi dán lại.";
+    } else if (status === 402 || /insufficient|balance|quota|hết tiền|số dư/i.test(detail)){
+      msg = "Tài khoản ShopAIKey đã hết số dư. Hãy nạp thêm trên shop rồi thử lại.";
+    } else if (status === 429){
+      msg = "ShopAIKey đang giới hạn tốc độ (429). Hãy chờ một chút rồi thử lại.";
+    } else if (status >= 500){
+      msg = "Máy chủ ShopAIKey đang lỗi tạm thời (" + status + "). Hãy thử lại sau ít phút.";
+    } else {
+      msg = "ShopAIKey trả lỗi " + status + ". Hãy thử lại, hoặc đổi model khác trong ô chọn model.";
+    }
+    var err = new Error(msg);
+    err.status = status;
+    err.isShopError = true;
+    return err;
+  }
+
+  function checkShopKey(shopKey){
+    var controller = window.AbortController ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, 15000) : null;
+    return fetch(SHOP_API_BASE + "/v1/models", {
+      headers: { "Authorization": "Bearer " + shopKey },
+      signal: controller ? controller.signal : undefined
+    }).then(function(r){
+      if (timer) clearTimeout(timer);
+      if (r.ok){
+        return r.json().catch(function(){ return null; }).then(function(data){
+          var count = data && Array.isArray(data.data) ? data.data.length : 0;
+          return count
+            ? "Kết nối ShopAIKey thành công. Key dùng được " + count + " model trong nhóm của nó — nhớ chọn đúng một model trong số đó ở ô chọn model."
+            : "Kết nối ShopAIKey thành công, key hợp lệ.";
+        });
+      }
+      if (r.status === 401 || r.status === 403) throw shopFriendlyError(401, "");
+      throw new Error("ShopAIKey trả lỗi " + r.status + " khi kiểm tra key. Hãy thử lại sau.");
+    }).catch(function(err){
+      if (timer) clearTimeout(timer);
+      if (err && (err.isShopError || /^ShopAIKey trả lỗi/.test(err.message || ""))) throw err;
+      if (err && err.name === "AbortError"){
+        throw new Error("Hết thời gian kết nối tới ShopAIKey (15s). Hãy kiểm tra mạng rồi thử lại.");
+      }
+      return fetch(SHOP_API_BASE + "/usage?apiKey=" + encodeURIComponent(shopKey))
+        .then(function(r2){
+          if (r2.ok) return "Kết nối ShopAIKey thành công, key hợp lệ.";
+          throw new Error("Không kết nối được tới ShopAIKey. Hãy kiểm tra mạng rồi thử lại.");
+        })
+        .catch(function(err2){
+          if (err2 && /^Không kết nối/.test(err2.message || "")) throw err2;
+          throw new Error("Không kết nối được tới ShopAIKey. Hãy kiểm tra mạng rồi thử lại.");
+        });
+    });
+  }
+
+  /* parts: Gemini-style [{text} | {inlineData:{mimeType,data}}]
+     Returns Promise<{text, model, usage}> */
+  function callShopChat(shopKey, model, parts, temperature, maxTokens){
+    var content = [];
+    (parts || []).forEach(function(part){
+      if (part && part.text){
+        content.push({ type: "text", text: part.text });
+      } else if (part && part.inlineData && part.inlineData.data){
+        content.push({
+          type: "image_url",
+          image_url: { url: "data:" + (part.inlineData.mimeType || "image/png") + ";base64," + part.inlineData.data }
+        });
+      }
+    });
+    var controller = window.AbortController ? new AbortController() : null;
+    var timedOut = false;
+    var timer = controller ? setTimeout(function(){ timedOut = true; controller.abort(); }, 90000) : null;
+    return fetch(SHOP_API_BASE + "/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + shopKey
+      },
+      signal: controller ? controller.signal : undefined,
+      body: JSON.stringify({
+        model: model,
+        messages: [{ role: "user", content: content }],
+        temperature: typeof temperature === "number" ? temperature : 0.25,
+        max_tokens: maxTokens || 8192
+      })
+    }).then(function(r){
+      if (timer) clearTimeout(timer);
+      if (!r.ok){
+        return r.text().catch(function(){ return ""; }).then(function(t){
+          throw shopFriendlyError(r.status, t);
+        });
+      }
+      return r.json();
+    }).then(function(data){
+      var choice = data && Array.isArray(data.choices) ? data.choices[0] : null;
+      var text = choice && choice.message ? String(choice.message.content || "") : "";
+      if (!text) throw new Error("ShopAIKey không trả về nội dung. Hãy thử lại.");
+      return { text: text, model: model, usage: (data && data.usage) || null };
+    }).catch(function(err){
+      if (timer) clearTimeout(timer);
+      if (err && err.isShopError) throw err;
+      if (timedOut || (err && err.name === "AbortError")){
+        var timeoutErr = new Error("ShopAIKey phản hồi quá lâu (quá 90 giây). Hãy thử lại, hoặc đổi sang model nhanh hơn trong ô chọn model.");
+        timeoutErr.isShopError = true;
+        throw timeoutErr;
+      }
+      if (err && /^ShopAIKey không trả về/.test(err.message || "")) throw err;
+      var netErr = new Error("Không kết nối được tới ShopAIKey. Hãy kiểm tra mạng rồi thử lại.");
+      netErr.isShopError = true;
+      throw netErr;
+    });
   }
 
   var DEFAULT_CLOUD_URL = "https://czsuehadmrjyeayxcxtq.supabase.co";
@@ -408,6 +551,14 @@ window.HANI_STORAGE = (function(){
     saveGeminiKey: saveGeminiKey,
     getGeminiModel: getGeminiModel,
     saveGeminiModel: saveGeminiModel,
+    getAiProvider: getAiProvider,
+    saveAiProvider: saveAiProvider,
+    getShopKey: getShopKey,
+    saveShopKey: saveShopKey,
+    getShopModel: getShopModel,
+    saveShopModel: saveShopModel,
+    checkShopKey: checkShopKey,
+    callShopChat: callShopChat,
     getCloudConfig: getCloudConfig,
     saveCloudConfig: saveCloudConfig,
     isCloudConfigured: isCloudConfigured,

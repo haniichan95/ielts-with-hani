@@ -194,9 +194,21 @@
 <!-- ===================== WRITING AI ===================== -->
 <section class="page" id="page-writing" role="tabpanel">
   <div class="card">
-    <h2>1. Kết nối Gemini AI &amp; Đề bài</h2>
+    <h2>1. Kết nối AI &amp; Đề bài</h2>
     <p class="sub">Dán bài viết, AI sẽ chấm dựa vào <b>Criteria cố định (Task 1 / Task 2)</b> và toàn bộ <b>Feedback của giáo viên</b> bên dưới.</p>
 
+    <label class="fl" for="aiProvider">Nguồn AI</label>
+    <div class="frow">
+      <div>
+        <select id="aiProvider">
+          <option value="gemini">Google Gemini (key cũ)</option>
+          <option value="shop">ShopAIKey</option>
+        </select>
+      </div>
+      <div></div>
+    </div>
+
+    <div id="geminiSettings">
     <label class="fl" for="gemKey">Gemini API key của bạn</label>
     <div class="frow">
       <div><input type="password" id="gemKey" placeholder="Dán key lấy từ Google AI Studio…" autocomplete="off" /></div>
@@ -210,10 +222,37 @@
       <span>Ghi nhớ API key trên trình duyệt này (chỉ lưu local, không đồng bộ lên Cloud)</span>
     </label>
     <p class="hint">Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
+    </div>
+
+    <div id="shopSettings" class="hidden">
+    <label class="fl" for="shopKey">API key ShopAIKey của bạn</label>
+    <div class="frow">
+      <div><input type="password" id="shopKey" placeholder="Dán API key lấy từ shopaikey.com…" autocomplete="off" /></div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+        <button type="button" class="btn ghost small" id="checkShopKey">Kiểm tra key</button>
+        <button type="button" class="btn danger small" id="clearShopKey">Xóa key</button>
+      </div>
+    </div>
+    <label class="fl" for="shopModel">Model ShopAIKey</label>
+    <div class="frow">
+      <div>
+        <select id="shopModel">
+          <option value="claude-opus-4-8">Claude Opus 4.8 (claude-opus-4-8)</option>
+          <option value="claude-sonnet-4-6">Claude Sonnet 4.6 (claude-sonnet-4-6)</option>
+          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (gemini-3.1-pro-preview)</option>
+          <option value="gemini-3-flash-preview">Gemini 3 Flash (gemini-3-flash-preview)</option>
+          <option value="gpt-5.4">GPT-5.4 (gpt-5.4)</option>
+          <option value="gpt-5.4-mini">GPT-5.4 Mini (gpt-5.4-mini)</option>
+        </select>
+      </div>
+      <div></div>
+    </div>
+    <p class="hint">Key chỉ lưu trên trình duyệt này (không đồng bộ lên Cloud). Mỗi key ShopAIKey chỉ dùng được cho nhóm model đã chọn khi tạo key trên shop — nếu báo lỗi nhóm model, hãy đổi model ở ô trên hoặc tạo key đúng nhóm. Tên model do shop hiển thị, web không đảm bảo model thật phía sau.</p>
+    </div>
     <p class="status-line" id="modelStatus"></p>
 
     <div class="frow3" style="margin-top:6px">
-      <div>
+      <div id="gemModelWrap">
         <label class="fl" for="gemModel">Model chấm bài</label>
         <select id="gemModel">
           <option value="gemini-2.5-flash">gemini-2.5-flash (khuyên dùng)</option>

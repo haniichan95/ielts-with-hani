@@ -17,6 +17,59 @@ window.HANI_WRITING = (function(){
     return document.getElementById("gemKey").value.trim();
   }
 
+  function aiProvider(){
+    return window.HANI_STORAGE.getAiProvider();
+  }
+
+  function shopKey(){
+    var input = document.getElementById("shopKey");
+    return (input && input.value.trim()) || window.HANI_STORAGE.getShopKey() || "";
+  }
+
+  function shopModel(){
+    var sel = document.getElementById("shopModel");
+    return (sel && sel.value) || window.HANI_STORAGE.getShopModel();
+  }
+
+  function activeAiKey(){
+    return aiProvider() === "shop" ? shopKey() : gemKey();
+  }
+
+  function missingKeyMessage(context){
+    return aiProvider() === "shop"
+      ? "Hãy dán API key ShopAIKey ở trên trước " + context + "."
+      : "Hãy dán Gemini API key ở trên trước " + context + ".";
+  }
+
+  /* Unified AI call. parts: Gemini-style [{text} | {inlineData}].
+     Returns Promise<{text, model}> for both providers. */
+  function callAiText(parts, temperature, maxTokens, jsonMode){
+    if (aiProvider() === "shop"){
+      return window.HANI_STORAGE.callShopChat(shopKey(), shopModel(), parts, temperature, maxTokens);
+    }
+    var key = gemKey();
+    var model = document.getElementById("gemModel").value || "gemini-2.5-flash";
+    var generationConfig = { temperature: temperature };
+    if (jsonMode) generationConfig.responseMimeType = "application/json";
+    return fetch(GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ parts: parts }],
+        generationConfig: generationConfig
+      })
+    }).then(function(r){
+      if (!r.ok){
+        return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0, 200)); });
+      }
+      return r.json();
+    }).then(function(data){
+      var respParts = (((data.candidates || [])[0] || {}).content || {}).parts;
+      var text = (respParts || []).map(function(x){ return x.text || ""; }).join("");
+      return { text: text, model: model };
+    });
+  }
+
   function setStatus(id, msg, cls){
     var el = document.getElementById(id);
     if (!el) return;
@@ -398,13 +451,12 @@ window.HANI_WRITING = (function(){
   function runImageOcr(kind, btn){
     var list = imageStore[kind];
     if (!list.length) return;
-    var key = gemKey();
-    if (!key){
-      setStatus("gradeStatus", "Hãy dán Gemini API key ở trên trước để AI nhận diện ảnh.", "bad");
+    if (!activeAiKey()){
+      setStatus("gradeStatus", missingKeyMessage("để AI nhận diện ảnh"), "bad");
       return;
     }
-    window.HANI_STORAGE.saveGeminiKey(key);
-    var model = document.getElementById("gemModel").value || "gemini-2.5-flash";
+    if (aiProvider() === "shop") window.HANI_STORAGE.saveShopKey(shopKey());
+    else window.HANI_STORAGE.saveGeminiKey(gemKey());
     btn.disabled = true;
     setStatus("gradeStatus", "AI đang nhận diện nội dung từ ảnh " + (kind === "prompt" ? "đề bài / biểu đồ / map / process" : "bài làm") + "…", "");
 
@@ -422,23 +474,9 @@ window.HANI_WRITING = (function(){
       parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
     });
 
-    fetch(GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ parts: parts }],
-        generationConfig: { temperature: 0.1 }
-      })
-    })
-    .then(function(r){
-      if (!r.ok){
-        return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0, 180)); });
-      }
-      return r.json();
-    })
-    .then(function(data){
-      var p = (((data.candidates || [])[0] || {}).content || {}).parts;
-      var text = (p || []).map(function(x){ return x.text || ""; }).join("").trim();
+    callAiText(parts, 0.1, 8192)
+    .then(function(res){
+      var text = String(res.text || "").trim();
       if (!text) throw new Error("AI không đọc được chữ/hình từ ảnh.");
       var ta = document.getElementById(kind === "prompt" ? "wPrompt" : "wEssay");
       ta.value = ta.value.trim() ? (ta.value.trim() + "\n\n" + text) : text;
@@ -656,13 +694,15 @@ window.HANI_WRITING = (function(){
   function importTeacherDocFiles(files){
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
-    var key = gemKey();
-    if (!key){
-      setStatus("docxImportStatus", "Hãy dán Gemini API key ở mục 1 trước để AI đọc và chắt lọc feedback từ file.", "bad");
+    if (!activeAiKey()){
+      setStatus("docxImportStatus", aiProvider() === "shop"
+        ? "Hãy dán API key ShopAIKey ở mục 1 trước để AI đọc và chắt lọc feedback từ file."
+        : "Hãy dán Gemini API key ở mục 1 trước để AI đọc và chắt lọc feedback từ file.", "bad");
       return;
     }
-    window.HANI_STORAGE.saveGeminiKey(key);
-    setStatus("docxImportStatus", "Đang đọc " + list.length + " file & nhờ Gemini chắt lọc feedback giáo viên…", "");
+    if (aiProvider() === "shop") window.HANI_STORAGE.saveShopKey(shopKey());
+    else window.HANI_STORAGE.saveGeminiKey(gemKey());
+    setStatus("docxImportStatus", "Đang đọc " + list.length + " file & nhờ AI chắt lọc feedback giáo viên…", "");
 
     Promise.all(list.map(function(f){
       var low = f.name.toLowerCase();
@@ -688,22 +728,9 @@ window.HANI_WRITING = (function(){
         '{"rules":[{"title":"tên quy tắc/lỗi ngắn gọn bằng tiếng Việt","criterion":"TR/TA|CC|LR|GRA|Chung","priority":"high|normal","taskScope":"both|Task 1|Task 2","example":"ví dụ thực tế trích từ bài"}], "examples_note":"1-3 dòng ví dụ Sai -> Sửa ngắn gọn (hoặc chuỗi rỗng)"} \n\n' +
         "DỮ LIỆU:\n" + summary;
 
-      var model = document.getElementById("gemModel").value || "gemini-2.5-flash";
-      return fetch(GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
-        })
-      });
-    }).then(function(r){
-      if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0, 160)); });
-      return r.json();
-    }).then(function(data){
-      var parts = (((data.candidates || [])[0] || {}).content || {}).parts;
-      var raw = (parts || []).map(function(p){ return p.text || ""; }).join("");
-      var parsed = parseJsonResponse(raw);
+      return callAiText([{ text: prompt }], 0.2, 8192, true);
+    }).then(function(res){
+      var parsed = parseJsonResponse(res.text);
       var added = mergeTeacherFeedback(parsed.rules || []);
       if (parsed.examples_note && String(parsed.examples_note).trim()){
         var cur = deps.state.teacherStyle.examples || "";
@@ -1088,6 +1115,58 @@ window.HANI_WRITING = (function(){
       window.HANI_STORAGE.saveGeminiModel(modelSel.value);
     });
 
+    /* AI provider (Gemini / ShopAIKey) */
+    var providerSel = document.getElementById("aiProvider");
+    var shopKeyInput = document.getElementById("shopKey");
+    var shopModelSel = document.getElementById("shopModel");
+    shopKeyInput.value = window.HANI_STORAGE.getShopKey();
+    var savedShopModel = window.HANI_STORAGE.getShopModel();
+    if (Array.from(shopModelSel.options).some(function(o){ return o.value === savedShopModel; })){
+      shopModelSel.value = savedShopModel;
+    }
+    providerSel.value = aiProvider();
+
+    function syncProviderUI(){
+      var isShop = providerSel.value === "shop";
+      document.getElementById("geminiSettings").classList.toggle("hidden", isShop);
+      document.getElementById("shopSettings").classList.toggle("hidden", !isShop);
+      document.getElementById("gemModelWrap").classList.toggle("hidden", isShop);
+    }
+    syncProviderUI();
+
+    providerSel.addEventListener("change", function(){
+      window.HANI_STORAGE.saveAiProvider(providerSel.value);
+      syncProviderUI();
+      setStatus("modelStatus", providerSel.value === "shop"
+        ? "Đang dùng ShopAIKey cho chấm Writing, nhận diện ảnh và luyện từ vựng."
+        : "Đang dùng Google Gemini (key cũ) cho chấm Writing, nhận diện ảnh và luyện từ vựng.", "");
+    });
+    shopKeyInput.addEventListener("input", function(){
+      window.HANI_STORAGE.saveShopKey(shopKeyInput.value.trim());
+    });
+    shopModelSel.addEventListener("change", function(){
+      window.HANI_STORAGE.saveShopModel(shopModelSel.value);
+    });
+    document.getElementById("clearShopKey").addEventListener("click", function(){
+      shopKeyInput.value = "";
+      window.HANI_STORAGE.saveShopKey("");
+      setStatus("modelStatus", "Đã xóa API key ShopAIKey khỏi trình duyệt.", "");
+    });
+    document.getElementById("checkShopKey").addEventListener("click", function(){
+      var key = shopKey();
+      if (!key){
+        setStatus("modelStatus", "Hãy dán API key ShopAIKey trước nhé.", "bad");
+        return;
+      }
+      window.HANI_STORAGE.saveShopKey(key);
+      setStatus("modelStatus", "Đang kiểm tra key ShopAIKey…", "");
+      window.HANI_STORAGE.checkShopKey(key).then(function(msg){
+        setStatus("modelStatus", msg, "ok");
+      }).catch(function(e){
+        setStatus("modelStatus", "Kiểm tra key ShopAIKey thất bại: " + e.message, "bad");
+      });
+    });
+
     /* Load Models from Gemini API */
     document.getElementById("loadModels").addEventListener("click", function(){
       var key = gemKey();
@@ -1260,21 +1339,23 @@ window.HANI_WRITING = (function(){
 
     /* Grade Essay with Gemini (supports text + prompt/essay images) */
     document.getElementById("gradeBtn").addEventListener("click", function(){
-      var key = gemKey();
       var essay = document.getElementById("wEssay").value.trim();
       var hasEssayImgs = imageStore.essay.length > 0;
       if (!essay && !hasEssayImgs){
         setStatus("gradeStatus", "Hãy dán bài viết hoặc dán ảnh bài làm trước nhé.", "bad");
         return;
       }
-      if (!key){
-        setStatus("gradeStatus", "Chưa có Gemini key — dán key ở trên, hoặc dùng nút “Tạo & copy prompt chấm thủ công”.", "bad");
+      if (!activeAiKey()){
+        setStatus("gradeStatus", aiProvider() === "shop"
+          ? "Chưa có API key ShopAIKey — dán key ở trên, hoặc dùng nút “Tạo & copy prompt chấm thủ công”."
+          : "Chưa có Gemini key — dán key ở trên, hoặc dùng nút “Tạo & copy prompt chấm thủ công”.", "bad");
         return;
       }
-      window.HANI_STORAGE.saveGeminiKey(key);
-      var model = document.getElementById("gemModel").value || "gemini-2.5-flash";
+      if (aiProvider() === "shop") window.HANI_STORAGE.saveShopKey(shopKey());
+      else window.HANI_STORAGE.saveGeminiKey(gemKey());
       var btn = this;
       btn.disabled = true;
+      var gradeStartedAt = Date.now();
       setStatus("gradeStatus", "AI đang nhận diện ảnh (nếu có) & chấm bài theo criteria cố định & feedback giáo viên… (10–35 giây)", "");
 
       var task = currentTask();
@@ -1282,30 +1363,12 @@ window.HANI_WRITING = (function(){
       var promptFull = document.getElementById("wPrompt").value.trim();
       var parts = buildGeminiParts();
 
-      fetch(GEMINI_BASE + "/models/" + encodeURIComponent(model) + ":generateContent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          contents: [{ parts: parts }],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: "application/json"
-          }
-        })
-      })
-      .then(function(r){
-        if (!r.ok){
-          return r.text().then(function(t){
-            throw new Error("HTTP " + r.status + " " + t.slice(0, 200));
-          });
-        }
-        return r.json();
-      })
-      .then(function(data){
-        var respParts = (((data.candidates || [])[0] || {}).content || {}).parts;
-        var raw = (respParts || []).map(function(p){ return p.text || ""; }).join("");
-        if (!raw) throw new Error("Gemini không trả về nội dung.");
+      callAiText(parts, 0.25, 8192, true)
+      .then(function(res){
+        var raw = String(res.text || "");
+        if (!raw.trim()) throw new Error("AI không trả về nội dung.");
         var parsed = parseJsonResponse(raw);
+        var usedModel = res.model;
         var today = window.HANI_STORAGE.todayStr();
         renderGradeResult(parsed, { task: task, target: target, date: today });
 
@@ -1328,7 +1391,8 @@ window.HANI_WRITING = (function(){
         deps.saveState();
         renderEssayList();
         deps.refreshAll();
-        setStatus("gradeStatus", "Chấm xong rồi! Kết quả đã được lưu vào Portfolio.", "ok");
+        var gradeSec = Math.max(1, Math.round((Date.now() - gradeStartedAt) / 1000));
+        setStatus("gradeStatus", "Chấm xong rồi bằng " + usedModel + " trong " + gradeSec + " giây! Kết quả đã được lưu vào Portfolio.", "ok");
         document.getElementById("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
       })
       .catch(function(e){
