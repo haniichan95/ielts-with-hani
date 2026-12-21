@@ -417,11 +417,20 @@ window.HANI_STORAGE = (function(){
   function handleSupabaseResponse(r){
     if (r.ok) return r.json();
     return r.text().then(function(t){
+      if (r.status === 540){
+        throw new Error("Project Supabase đang bị tạm dừng (Paused, HTTP 540) nên chưa đồng bộ được. Hãy bấm 'Xuất file JSON sao lưu' trước, rồi mở Supabase Dashboard → project ielts-with-hani → bấm Resume project, chờ project hoạt động lại, quay lại đây bấm Ctrl+F5 rồi thử lại. Đừng bấm 'Tải từ Cloud về' trước khi đẩy thành công.");
+      }
+      if (r.status === 402){
+        throw new Error("Project Supabase đang bị giới hạn (HTTP 402 — có thể do vượt hạn mức hoặc hóa đơn). Hãy kiểm tra Supabase Dashboard của project ielts-with-hani, xử lý xong rồi thử lại. Dữ liệu trên máy vẫn còn nguyên.");
+      }
       if (r.status === 404 || t.indexOf("PGRST205") >= 0){
-        throw new Error("Bảng hani_profiles chưa tồn tại trên Supabase — hãy mở mục 'SQL khởi tạo bảng' bên dưới và bấm Run 1 lần trong SQL Editor.");
+        throw new Error("Bảng hani_profiles chưa tồn tại trên Supabase — hãy mở mục 'SQL khởi tạo bảng' bên dưới, mở SQL Editor của project ielts-with-hani, dán SQL và bấm Run 1 lần, rồi thử lại.");
       }
       if (r.status === 401 || r.status === 403 || t.indexOf("42501") >= 0){
-        throw new Error("Bị từ chối quyền truy cập (HTTP " + r.status + "). Hãy kiểm tra lại RLS policy trong supabase-schema.sql hoặc Publishable Key.");
+        throw new Error("Bị từ chối quyền truy cập (HTTP " + r.status + "). Hãy kiểm tra lại RLS policy bằng đoạn SQL khởi tạo bảng bên dưới (chạy lại vẫn an toàn) hoặc Publishable Key trong mục 'Thông tin kết nối Supabase'.");
+      }
+      if (r.status === 503 || r.status === 544){
+        throw new Error("Supabase đang không phản hồi (HTTP " + r.status + ") — project có thể đang khởi động lại sau khi Resume hoặc đang quá tải. Hãy chờ ít phút rồi thử lại; dữ liệu trên máy vẫn còn nguyên.");
       }
       throw new Error("Supabase HTTP " + r.status + ": " + t.slice(0, 140));
     });
@@ -429,10 +438,25 @@ window.HANI_STORAGE = (function(){
 
   function friendlyCloudError(err){
     var msg = (err && err.message) ? String(err.message) : "";
-    if (err && (err.name === "TypeError" || /failed to fetch|networkerror|load failed/i.test(msg))){
-      return new Error("Không thể kết nối tới Supabase (kiểm tra mạng, hoặc project Supabase đang bị tạm dừng/Paused trên dashboard).");
+    if (err && (err.name === "TypeError" || err.name === "AbortError" || /failed to fetch|networkerror|load failed/i.test(msg))){
+      return new Error("Không kết nối được tới Supabase. Nguyên nhân thường gặp nhất là project miễn phí bị tạm dừng (Paused) sau thời gian ít dùng, hoặc mạng bị chặn. Cách xử lý: 1) Bấm 'Xuất file JSON sao lưu' để giữ bản trên máy. 2) Mở supabase.com/dashboard → project ielts-with-hani → nếu thấy Paused, bấm Resume project và chờ project hoạt động lại. 3) Quay lại đây, bấm Ctrl+F5, rồi bấm 'Đẩy lên Cloud' nếu dữ liệu trên máy này là mới nhất. Đừng bấm 'Tải từ Cloud về' hay 'Đặt lại dữ liệu gốc' trước khi đẩy thành công.");
     }
     return err;
+  }
+
+  function fetchCloud(url, options){
+    options = options || {};
+    if (typeof AbortController === "undefined") return fetch(url, options);
+    var controller = new AbortController();
+    var timer = setTimeout(function(){ controller.abort(); }, 15000);
+    options.signal = controller.signal;
+    return fetch(url, options).then(function(r){
+      clearTimeout(timer);
+      return r;
+    }, function(err){
+      clearTimeout(timer);
+      throw err;
+    });
   }
 
   function pushToCloud(state){
@@ -449,7 +473,7 @@ window.HANI_STORAGE = (function(){
     var headers = supabaseHeaders(cfg);
     headers["Prefer"] = "resolution=merge-duplicates,return=representation";
 
-    return fetch(cfg.url + "/rest/v1/hani_profiles?on_conflict=id", {
+    return fetchCloud(cfg.url + "/rest/v1/hani_profiles?on_conflict=id", {
       method: "POST",
       headers: headers,
       body: JSON.stringify(payload)
@@ -473,7 +497,7 @@ window.HANI_STORAGE = (function(){
     }
     setStatus("syncing", "Đang tải từ Cloud…");
     var endpoint = cfg.url + "/rest/v1/hani_profiles?id=eq." + encodeURIComponent(cfg.syncId) + "&select=id,data,updated_at";
-    return fetch(endpoint, {
+    return fetchCloud(endpoint, {
       method: "GET",
       headers: supabaseHeaders(cfg)
     })

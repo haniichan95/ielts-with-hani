@@ -3541,7 +3541,11 @@
     }
     setSyncModalStatus("Đang kiểm tra kết nối & đồng bộ…", "");
     STORAGE.syncSmart(state).then(function(res){
-      setSyncModalStatus("Kết nối Supabase thành công! Trạng thái: " + res.action + ".", "ok");
+      var actionText = res.action === "pushed" ? "đã đẩy dữ liệu trên máy lên Cloud"
+        : res.action === "pulled" ? "đã tải dữ liệu mới hơn từ Cloud về máy"
+        : res.action === "synced" ? "dữ liệu trên máy và Cloud đã khớp"
+        : res.action;
+      setSyncModalStatus("Kết nối Supabase thành công — " + actionText + ".", "ok");
     }).catch(function(err){
       setSyncModalStatus("Lỗi kết nối Supabase: " + err.message, "bad");
     });
