@@ -2347,6 +2347,8 @@
     }).join("");
   }
 
+  var editingExternalId = null;
+
   function renderExternalVocab(){
     var list = document.getElementById("externalVocabList");
     var summary = document.getElementById("externalVocabSummary");
@@ -2358,16 +2360,31 @@
       return sum + (isInCurrentWeek(entry.date) ? (Number(entry.words) || 0) : 0);
     }, 0);
     if (summary){
+      var range = currentWeekRange();
       summary.textContent = state.externalVocabLog.length
-        ? "Tuần này đã ghi " + weekWords + " từ từ Forum Flash · tổng " + state.externalVocabLog.length + " buổi học."
+        ? "Tuần này (" + formatWeekDate(range.start) + "–" + formatWeekDate(range.end) + ") đã ghi " + weekWords + " từ từ Forum Flash · tổng " + state.externalVocabLog.length + " buổi học." +
+          (weekWords === 0 ? " Các buổi đã ghi thuộc tuần trước nên tính vào lịch sử tuần trước, không cộng vào progress tuần này." : "")
         : "Chưa ghi buổi học nào.";
     }
     if (!state.externalVocabLog.length){ list.innerHTML = ""; return; }
     list.innerHTML = state.externalVocabLog.slice(0, 8).map(function(entry){
       return '<div class="external-vocab-row"><span><b>' + esc(entry.lesson || "Forum Flash") + '</b> · ' +
         (Number(entry.words) || 0) + ' từ · ' + esc(entry.date || "") + '</span>' +
-        '<button type="button" class="btn ghost small" data-ext-del="' + esc(entry.id) + '">Xóa</button></div>';
+        '<span style="display:flex;gap:8px"><button type="button" class="btn ghost small" data-ext-edit="' + esc(entry.id) + '">Sửa</button>' +
+        '<button type="button" class="btn ghost small" data-ext-del="' + esc(entry.id) + '">Xóa</button></span></div>';
     }).join("");
+    list.querySelectorAll("[data-ext-edit]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var entry = state.externalVocabLog.filter(function(e){ return e.id === btn.getAttribute("data-ext-edit"); })[0];
+        if (!entry) return;
+        editingExternalId = entry.id;
+        document.getElementById("extLesson").value = entry.lesson || "";
+        document.getElementById("extWords").value = entry.words || "";
+        document.getElementById("extDate").value = entry.date || STORAGE.todayStr();
+        document.getElementById("externalVocabSubmitBtn").textContent = "✓ Lưu thay đổi";
+        document.getElementById("extLesson").focus();
+      });
+    });
     list.querySelectorAll("[data-ext-del]").forEach(function(btn){
       btn.addEventListener("click", function(){
         state.externalVocabLog = state.externalVocabLog.filter(function(e){ return e.id !== btn.getAttribute("data-ext-del"); });
@@ -2426,15 +2443,26 @@
     var words = Math.max(1, Math.min(500, Math.round(Number(document.getElementById("extWords").value) || 0)));
     if (!words) return;
     if (!Array.isArray(state.externalVocabLog)) state.externalVocabLog = [];
-    state.externalVocabLog.unshift({
-      id: "ext-" + Date.now(),
+    var entryData = {
       date: document.getElementById("extDate").value || STORAGE.todayStr(),
       source: "Forum Flash",
       lesson: document.getElementById("extLesson").value.trim(),
       words: words
-    });
+    };
+    if (editingExternalId){
+      state.externalVocabLog = state.externalVocabLog.map(function(e){
+        return e.id === editingExternalId ? Object.assign({}, e, entryData) : e;
+      });
+      editingExternalId = null;
+      document.getElementById("externalVocabSubmitBtn").textContent = "＋ Ghi buổi học";
+    } else {
+      state.externalVocabLog.unshift(Object.assign({ id: "ext-" + Date.now() }, entryData));
+    }
+    state.externalVocabLog.sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); });
     saveState();
     document.getElementById("extWords").value = "";
+    document.getElementById("extLesson").value = "";
+    document.getElementById("extDate").value = STORAGE.todayStr();
     renderExternalVocab();
     refreshAll();
   });
