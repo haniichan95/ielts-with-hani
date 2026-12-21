@@ -58,6 +58,25 @@
     </div>
   </div>
 
+  <div class="card weekly-calendar-card" style="margin-top:18px">
+    <div class="card-head">
+      <div>
+        <h2>Lịch tuần gợi ý</h2>
+        <p class="sub">Lịch gợi ý theo mục tiêu tuần của bạn, tránh dồn việc cuối tuần. Tick vào việc đã làm xong; bấm chỉnh sửa để cá nhân hóa to-do-list từng ngày.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn ghost small" id="regenWeeklyPlanBtn">↻ Tạo lại gợi ý</button>
+        <button type="button" class="btn ghost small" id="editWeeklyPlanBtn">✎ Chỉnh sửa to-do-list</button>
+      </div>
+    </div>
+    <div class="weekly-calendar" id="weeklyCalendar"></div>
+    <details class="history-box">
+      <summary>🗂 Lịch sử các tuần — bấm để mở</summary>
+      <p class="sub" style="margin-top:8px">Mỗi tuần web tự lưu lại kết quả để bạn xem tuần nào hoàn thành tốt, tuần nào chưa đạt. Các tuần cũ trước khi có tính năng này được ước tính từ dữ liệu đã ghi theo mục tiêu hiện tại.</p>
+      <div id="weeklyHistory"></div>
+    </details>
+  </div>
+
   <div class="grid c4" style="margin-top:18px">
     <div class="card stat-card"><div class="stat-num" id="stSessions">0</div><div class="stat-label">Bài Listening + Reading đã ghi</div></div>
     <div class="card stat-card"><div class="stat-num" id="stEssays">0</div><div class="stat-label">Bài Writing đã chấm</div></div>
