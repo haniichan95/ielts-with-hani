@@ -2124,6 +2124,7 @@
   var CAL_DAYS = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
   var CAL_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
   var calendarEditing = false;
+  var calendarDrafts = {};
 
   function weekKeyOf(date){
     var d = new Date(date); d.setHours(0, 0, 0, 0);
@@ -2194,8 +2195,8 @@
         return '<label class="cal-task' + (done ? " done" : "") + '"><input type="checkbox" data-cal-done="' + esc(item.id) + '"' + (done ? " checked" : "") + ' /> <span>' + esc(item.text) + '</span></label>';
       }).join("");
       var addRow = calendarEditing
-        ? '<div class="cal-edit-row"><input type="text" placeholder="Thêm việc…" data-cal-add-input="' + dayIdx + '" />' +
-          '<button type="button" class="btn ghost small" data-cal-add="' + dayIdx + '">＋</button></div>'
+        ? '<div class="cal-add-row"><input type="text" placeholder="Thêm việc mới…" value="' + esc(calendarDrafts[dayIdx] || "") + '" data-cal-add-input="' + dayIdx + '" />' +
+          '<button type="button" class="btn small cal-add-btn" data-cal-add="' + dayIdx + '">＋ Thêm việc</button></div>'
         : "";
       return '<div class="cal-day' + (dayIdx === todayIdx ? " today" : "") + '">' +
         '<div class="cal-day-head"><b>' + CAL_SHORT[dayIdx] + '</b><span>' + formatWeekDate(date) + (dayIdx === todayIdx ? " · hôm nay" : "") + '</span></div>' +
@@ -2215,7 +2216,7 @@
       });
     });
     box.querySelectorAll("[data-cal-text]").forEach(function(inp){
-      inp.addEventListener("change", function(){
+      inp.addEventListener("input", function(){
         var parts = inp.getAttribute("data-cal-text").split(":");
         var item = state.weeklyPlan[Number(parts[0])].filter(function(x){ return x.id === parts[1]; })[0];
         if (item){ item.text = inp.value.trim() || item.text; saveState(); }
@@ -2230,15 +2231,30 @@
         renderWeeklyCalendar();
       });
     });
+    function addCalendarTask(day){
+      var inp = box.querySelector('[data-cal-add-input="' + day + '"]');
+      var text = ((inp && inp.value) || calendarDrafts[day] || "").trim();
+      if (!text) return false;
+      state.weeklyPlan[day].push({ id: "plan-" + Date.now().toString(36) + day, text: text });
+      delete calendarDrafts[day];
+      saveState();
+      renderWeeklyCalendar();
+      return true;
+    }
+    box.querySelectorAll("[data-cal-add-input]").forEach(function(inp){
+      inp.addEventListener("input", function(){
+        calendarDrafts[Number(inp.getAttribute("data-cal-add-input"))] = inp.value;
+      });
+      inp.addEventListener("keydown", function(ev){
+        if (ev.key === "Enter"){
+          ev.preventDefault();
+          addCalendarTask(Number(inp.getAttribute("data-cal-add-input")));
+        }
+      });
+    });
     box.querySelectorAll("[data-cal-add]").forEach(function(btn){
       btn.addEventListener("click", function(){
-        var day = Number(btn.getAttribute("data-cal-add"));
-        var inp = box.querySelector('[data-cal-add-input="' + day + '"]');
-        var text = inp && inp.value.trim();
-        if (!text) return;
-        state.weeklyPlan[day].push({ id: "plan-" + Date.now().toString(36), text: text });
-        saveState();
-        renderWeeklyCalendar();
+        addCalendarTask(Number(btn.getAttribute("data-cal-add")));
       });
     });
   }
@@ -2386,6 +2402,15 @@
   /* =============== WIRE EVENTS =============== */
   document.getElementById("editBandsBtn").addEventListener("click", openBandModal);
   document.getElementById("editWeeklyPlanBtn").addEventListener("click", function(){
+    if (calendarEditing){
+      ensureWeeklyPlan();
+      Object.keys(calendarDrafts).forEach(function(day){
+        var text = String(calendarDrafts[day] || "").trim();
+        if (text) state.weeklyPlan[Number(day)].push({ id: "plan-" + Date.now().toString(36) + day, text: text });
+      });
+      calendarDrafts = {};
+      saveState();
+    }
     calendarEditing = !calendarEditing;
     renderWeeklyCalendar();
   });
