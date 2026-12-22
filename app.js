@@ -199,8 +199,10 @@
     function setVal(v){
       v = Math.max(0, Math.floor(Number(v) || 0));
       if (def.max) v = Math.min(def.max, v);
+      if (store === state.goalsWeek) ensureGoalHistory();
       store[def.key] = v;
       input.value = v;
+      if (store === state.goalsWeek) recordGoalChange();
       saveState();
       refresh();
     }
@@ -2533,6 +2535,67 @@
     return 0;
   }
 
+  /* ---- Weekly-goal history ----
+     goalsWeekHistory: [{from:"YYYY-MM-DD", goals:{...}}] — every goal edit is
+     logged with its effective date (same-day edits coalesce to the latest).
+     weeklyGoalOverrides: {"YYYY-MM-DD"(Monday): goals} — goals Hani enters
+     once for an old week that predates the log. Past weeks are always judged
+     against their own goals, never against today's goals. */
+  function dateKeyOf(date){
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" +
+      String(date.getDate()).padStart(2, "0");
+  }
+
+  function cloneGoals(goals){
+    var out = {};
+    DATA.WEEK_DEFS.forEach(function(def){
+      out[def.key] = Math.max(0, Math.floor(Number(goals && goals[def.key]) || 0));
+    });
+    return out;
+  }
+
+  function ensureGoalHistory(){
+    if (!Array.isArray(state.goalsWeekHistory)) state.goalsWeekHistory = [];
+    if (!state.weeklyGoalOverrides || typeof state.weeklyGoalOverrides !== "object"){
+      state.weeklyGoalOverrides = {};
+    }
+    if (!state.goalsWeekHistory.length){
+      /* First load with no log: record today's goals effective today only.
+         Never backdate — earlier weeks stay honestly "chưa ghi mục tiêu". */
+      state.goalsWeekHistory.push({ from: dateKeyOf(new Date()), goals: cloneGoals(state.goalsWeek) });
+      return true;
+    }
+    return false;
+  }
+
+  function recordGoalChange(){
+    ensureGoalHistory();
+    var today = dateKeyOf(new Date());
+    var goals = cloneGoals(state.goalsWeek);
+    var existing = null;
+    state.goalsWeekHistory.forEach(function(entry){ if (entry.from === today) existing = entry; });
+    if (existing) existing.goals = goals;
+    else state.goalsWeekHistory.push({ from: today, goals: goals });
+    state.goalsWeekHistory.sort(function(a, b){ return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+  }
+
+  /* Goals in effect for a past week, or null when never recorded.
+     Order: dated log (latest entry on/before that Sunday), then a manual
+     per-week override Hani entered for that week. */
+  function goalsForWeek(start){
+    ensureGoalHistory();
+    var end = new Date(start); end.setDate(start.getDate() + 6);
+    var endKey = dateKeyOf(end);
+    var found = null;
+    state.goalsWeekHistory.forEach(function(entry){
+      if (entry.from <= endKey) found = entry;
+    });
+    if (found) return { goals: cloneGoals(found.goals), source: "log" };
+    var override = state.weeklyGoalOverrides[weekKeyOf(start)];
+    if (override) return { goals: cloneGoals(override), source: "override" };
+    return null;
+  }
+
   function weekSummary(start, goals){
     var end = new Date(start); end.setDate(start.getDate() + 6);
     var items = DATA.WEEK_DEFS.map(function(def){
@@ -2543,21 +2606,42 @@
     });
     var active = items.filter(function(x){ return x.goal > 0; });
     var pct = active.length ? Math.round(active.reduce(function(s, x){ return s + x.pct; }, 0) / active.length) : 100;
-    return { start: weekKeyOf(start), pct: pct, items: items,
+    return { start: weekKeyOf(start), pct: pct, items: items, goals: cloneGoals(goals),
              doneGroups: active.filter(function(x){ return x.done >= x.goal; }).length,
              groups: active.length };
   }
 
   function snapshotCurrentWeek(){
     ensureWeeklyPlan();
+    var seeded = ensureGoalHistory();
     var range = currentWeekRange();
     var snap = weekSummary(range.start, state.goalsWeek || {});
     var prev = state.weeklyHistory[snap.start];
-    if (!prev || JSON.stringify(prev) !== JSON.stringify(snap)){
+    if (seeded || !prev || JSON.stringify(prev) !== JSON.stringify(snap)){
       state.weeklyHistory[snap.start] = snap;
       saveState();
     }
     return snap;
+  }
+
+  var historyGoalEditingKey = null;
+
+  function historyGoalEditorHtml(weekKey, prefill, isOverride){
+    var inputs = DATA.WEEK_DEFS.map(function(def){
+      return '<label class="history-goal-field"><span>' + esc(def.shortName) + '</span>' +
+        '<input type="number" min="0" step="1" inputmode="numeric" value="' +
+        (Math.max(0, Math.floor(Number(prefill[def.key]) || 0))) +
+        '" data-history-goal="' + def.key + '" aria-label="Mục tiêu ' + esc(def.shortName) + ' của tuần này" /></label>';
+    }).join("");
+    return '<div class="history-goal-editor" data-history-editor="' + esc(weekKey) + '">' +
+      '<p class="history-goal-note">' + (isOverride
+        ? "Đây là mục tiêu bạn đã nhập cho tuần này. Sửa số rồi bấm Lưu nếu cần chỉnh lại."
+        : "Số điền sẵn bên dưới là mục tiêu hiện tại để bạn sửa lại cho đúng tuần đó — chưa được lưu cho tới khi bạn bấm Lưu.") + '</p>' +
+      '<div class="history-goal-fields">' + inputs + '</div>' +
+      '<div class="history-goal-actions">' +
+      '<button type="button" class="btn small" data-history-goal-save="' + esc(weekKey) + '">Lưu mục tiêu tuần này</button>' +
+      '<button type="button" class="btn ghost small" data-history-goal-cancel="1">Hủy</button>' +
+      '</div></div>';
   }
 
   function renderWeeklyHistory(){
@@ -2565,36 +2649,104 @@
     if (!box) return;
     var current = snapshotCurrentWeek();
     var range = currentWeekRange();
-    var rows = [{ snap: current, label: "Tuần này · đang diễn ra", estimated: false }];
+    var rows = [{ snap: current, label: "Tuần này · đang diễn ra", source: "current" }];
     for (var w = 1; w <= 12; w++){
       var start = new Date(range.start); start.setDate(range.start.getDate() - 7 * w);
       var key = weekKeyOf(start);
       var saved = state.weeklyHistory[key];
       if (saved){
-        rows.push({ snap: saved, label: "", estimated: false });
+        /* Saved snapshot embeds that week's goals in its items (and, from
+           now on, in snap.goals) — changing today's goals cannot alter it. */
+        rows.push({ snap: saved, label: "", source: "snapshot" });
       } else {
-        var est = weekSummary(start, state.goalsWeek || {});
-        var anyActivity = est.items.some(function(x){ return x.done > 0; });
-        if (anyActivity) rows.push({ snap: est, label: "", estimated: true });
+        var resolved = goalsForWeek(start);
+        if (resolved){
+          var sum = weekSummary(start, resolved.goals);
+          if (sum.items.some(function(x){ return x.done > 0; })){
+            rows.push({ snap: sum, label: "", source: resolved.source });
+          }
+        } else {
+          var counts = weekSummary(start, {});
+          if (counts.items.some(function(x){ return x.done > 0; })){
+            rows.push({ snap: counts, label: "", source: "unknown" });
+          }
+        }
       }
     }
     box.innerHTML = rows.map(function(row){
       var s = row.snap;
       var start = parseLocalDate(s.start);
       var end = new Date(start); end.setDate(start.getDate() + 6);
+      var weekKey = s.start;
+      if (row.source === "unknown"){
+        var doneDetail = s.items.filter(function(x){ return x.done > 0; }).map(function(x){
+          return x.name + " " + x.done;
+        }).join(" · ");
+        var unknownHtml = '<div class="history-row"><div class="history-main"><b>Tuần ' +
+          formatWeekDate(start) + "–" + formatWeekDate(end) + '</b>' +
+          '<span class="history-verdict mid">Chưa ghi mục tiêu tuần này</span>' +
+          '<div class="history-detail">Đã làm: ' + esc(doneDetail) + '</div>' +
+          '<button type="button" class="btn ghost small history-goal-btn" data-history-goal-open="' +
+          esc(weekKey) + '">Nhập mục tiêu tuần này</button></div>' +
+          '<div class="history-pct mid">—</div></div>' +
+          '<div class="bar history-bar"><i style="width:0%"></i></div>';
+        if (historyGoalEditingKey === weekKey){
+          unknownHtml += historyGoalEditorHtml(weekKey, state.goalsWeek || {}, false);
+        }
+        return unknownHtml;
+      }
       var verdict = row.label ? row.label
         : s.pct >= 80 ? "✓ Hoàn thành tốt" : s.pct >= 50 ? "Khá — chưa đạt hẳn" : "Chưa đạt";
       var cls = s.pct >= 80 ? "good" : s.pct >= 50 ? "mid" : "low";
       var detail = s.items.filter(function(x){ return x.goal > 0; }).map(function(x){
         return x.name + " " + x.done + "/" + x.goal;
       }).join(" · ");
-      return '<div class="history-row"><div class="history-main"><b>Tuần ' + formatWeekDate(start) + "–" + formatWeekDate(end) + '</b>' +
+      var html = '<div class="history-row"><div class="history-main"><b>Tuần ' + formatWeekDate(start) + "–" + formatWeekDate(end) + '</b>' +
         '<span class="history-verdict ' + cls + '">' + verdict + '</span>' +
-        (row.estimated ? '<span class="history-est">ước tính theo mục tiêu hiện tại</span>' : "") +
-        '<div class="history-detail">' + esc(detail) + '</div></div>' +
-        '<div class="history-pct ' + cls + '">' + s.pct + '%</div></div>' +
+        (row.source === "current" ? "" : '<span class="history-est">theo mục tiêu tuần đó</span>') +
+        '<div class="history-detail">' + esc(detail) + '</div>';
+      if (row.source === "override"){
+        html += '<button type="button" class="btn ghost small history-goal-btn" data-history-goal-open="' +
+          esc(weekKey) + '">Sửa mục tiêu tuần này</button>';
+      }
+      html += '</div><div class="history-pct ' + cls + '">' + s.pct + '%</div></div>' +
         '<div class="bar history-bar"><i style="width:' + s.pct + '%"></i></div>';
+      if (row.source === "override" && historyGoalEditingKey === weekKey){
+        html += historyGoalEditorHtml(weekKey, state.weeklyGoalOverrides[weekKey] || {}, true);
+      }
+      return html;
     }).join("");
+
+    box.querySelectorAll("[data-history-goal-open]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var key = btn.getAttribute("data-history-goal-open");
+        historyGoalEditingKey = historyGoalEditingKey === key ? null : key;
+        renderWeeklyHistory();
+      });
+    });
+    box.querySelectorAll("[data-history-goal-cancel]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        historyGoalEditingKey = null;
+        renderWeeklyHistory();
+      });
+    });
+    box.querySelectorAll("[data-history-goal-save]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var key = btn.getAttribute("data-history-goal-save");
+        var editor = box.querySelector('[data-history-editor="' + key + '"]');
+        if (!editor) return;
+        var goals = {};
+        editor.querySelectorAll("[data-history-goal]").forEach(function(inp){
+          goals[inp.getAttribute("data-history-goal")] =
+            Math.max(0, Math.floor(Number(inp.value) || 0));
+        });
+        ensureGoalHistory();
+        state.weeklyGoalOverrides[key] = cloneGoals(goals);
+        historyGoalEditingKey = null;
+        saveState();
+        renderWeeklyHistory();
+      });
+    });
   }
 
   /* =============== BAND PROGRESS & EXAM READINESS =============== */

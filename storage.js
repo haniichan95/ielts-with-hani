@@ -53,6 +53,8 @@ window.HANI_STORAGE = (function(){
       teacherFeedback: [],
       teacherStyle: clone(window.HANI_DATA.DEFAULT_TEACHER_STYLE),
       goalsWeek: { listening: 2, reading: 2, writing: 1, speaking: 1, vocab: 20 },
+      goalsWeekHistory: [],
+      weeklyGoalOverrides: {},
       goalsDaily: { minutes: 60, vocabReview: 15, sections: 2 },
       dailyDone: {},
       dailyGoalText: "",
@@ -158,6 +160,31 @@ window.HANI_STORAGE = (function(){
     }
 
     s.goalsWeek = Object.assign({}, def.goalsWeek, s.goalsWeek || {});
+    /* Goal history: dated log of weekly-goal sets + per-week manual overrides
+       for old weeks recorded before the log existed. Sanitised so old/cloud
+       data without these fields loads unchanged (log is seeded in app.js). */
+    function cleanGoals(g){
+      var out = {};
+      Object.keys(def.goalsWeek).forEach(function(k){
+        out[k] = Math.max(0, Math.floor(Number(g && g[k]) || 0));
+      });
+      return out;
+    }
+    function isDateKey(v){ return /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")); }
+    var goalLogByDate = {};
+    (Array.isArray(s.goalsWeekHistory) ? s.goalsWeekHistory : []).forEach(function(entry){
+      if (entry && isDateKey(entry.from)) goalLogByDate[entry.from] = cleanGoals(entry.goals);
+    });
+    s.goalsWeekHistory = Object.keys(goalLogByDate).sort().map(function(from){
+      return { from: from, goals: goalLogByDate[from] };
+    });
+    var cleanOverrides = {};
+    if (s.weeklyGoalOverrides && typeof s.weeklyGoalOverrides === "object"){
+      Object.keys(s.weeklyGoalOverrides).forEach(function(weekKey){
+        if (isDateKey(weekKey)) cleanOverrides[weekKey] = cleanGoals(s.weeklyGoalOverrides[weekKey]);
+      });
+    }
+    s.weeklyGoalOverrides = cleanOverrides;
     s.goalsDaily = Object.assign({}, def.goalsDaily, s.goalsDaily || {});
     s.dailyDone = (s.dailyDone && typeof s.dailyDone === "object") ? s.dailyDone : {};
     s.dailyGoalText = (typeof s.dailyGoalText === "string") ? s.dailyGoalText : "";
