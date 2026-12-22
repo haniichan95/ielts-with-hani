@@ -15,7 +15,7 @@ window.HANI_DATA = {
     { key: "reading", name: "Bài Reading", shortName: "Reading", icon: "R", unit: "bài / tuần", unitLabel: "bài", tab: "practice", skill: "Reading", hint: "Đếm bài Reading ghi trong tuần này" },
     { key: "writing", name: "Bài Writing chấm AI", shortName: "Writing", icon: "W", unit: "bài / tuần", unitLabel: "bài", tab: "writing", hint: "Đếm bài Writing đã chấm trong tuần này" },
     { key: "speaking", name: "Chủ đề Speaking", shortName: "Speaking", icon: "S", unit: "chủ đề / tuần", unitLabel: "topic", tab: "speaking", hint: "Đếm lượt Speaking đánh dấu xong trong tuần này" },
-    { key: "vocab", name: "Từ vựng mới", shortName: "Từ vựng", icon: "V", unit: "từ / tuần", unitLabel: "từ", tab: "vocab", hint: "Đếm từ mới thêm trong tuần này" }
+    { key: "vocab", name: "Từ vựng đã thuộc", shortName: "Từ vựng", icon: "V", unit: "từ / tuần", unitLabel: "từ", tab: "vocab", hint: "Đếm từ đánh dấu đã thuộc trong Flashcard tuần này + từ Forum Flash" }
   ],
 
   DAILY_DEFS: [

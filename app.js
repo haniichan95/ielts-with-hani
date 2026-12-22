@@ -133,7 +133,10 @@
       var external = (state.externalVocabLog || []).reduce(function(sum, entry){
         return sum + (isInCurrentWeek(entry && entry.date) ? (Number(entry.words) || 0) : 0);
       }, 0);
-      return countThisWeek(state.vocab, "addedAt") + external;
+      var learned = (state.vocab || []).filter(function(v){
+        return v && v.known && isInCurrentWeek(v.learnedAt);
+      }).length;
+      return learned + external;
     }
     return 0;
   }
@@ -1731,6 +1734,9 @@
         toggleBtn.textContent = v.known ? "Đánh dấu cần ôn lại" : "Đã thuộc ✓";
         toggleBtn.addEventListener("click", function(){
           v.known = !v.known;
+          /* Đánh dấu ở danh sách không tính vào mục tiêu tuần (chỉ Flashcard mới tính);
+             bỏ đánh dấu thì xóa mốc đã thuộc để tiến độ giảm trung thực. */
+          delete v.learnedAt;
           saveState();
           renderVocabList();
           refreshAll();
@@ -1815,6 +1821,10 @@
     back.style.whiteSpace = "pre-wrap";
     back.classList.add("hidden");
     document.getElementById("flashTap").textContent = "Chạm để lật thẻ · " + (flashIdx + 1) + " / " + review.length + " · " + vocabFolderLabel();
+    var flashKnownBtn = document.getElementById("flashKnown");
+    if (flashKnownBtn){
+      flashKnownBtn.textContent = (v.known && v.learnedAt) ? "Đánh dấu cần ôn lại" : "Đã thuộc từ này ✓";
+    }
   }
 
   function fillCandidates(){
@@ -2337,7 +2347,7 @@
     (state.practice.Reading || []).forEach(function(x){ addDate(x.date); });
     (state.essays || []).forEach(function(x){ addDate(x.date); });
     (state.speakingLog || []).forEach(addDate);
-    (state.vocab || []).forEach(function(x){ addDate(x.addedAt); });
+    (state.vocab || []).forEach(function(x){ addDate(x.addedAt); addDate(x.learnedAt); });
     (state.externalVocabLog || []).forEach(function(x){ addDate(x.date); });
     return set;
   }
@@ -2514,7 +2524,11 @@
         var d = parseLocalDate(e && e.date);
         return sum + (d && d >= start && d <= end ? (Number(e.words) || 0) : 0);
       }, 0);
-      return countInRange(state.vocab, "addedAt", start, end) + ext;
+      var learnedInRange = (state.vocab || []).filter(function(v){
+        var d = parseLocalDate(v && v.learnedAt);
+        return v && v.known && d && d >= start && d <= end;
+      }).length;
+      return learnedInRange + ext;
     }
     return 0;
   }
@@ -3447,7 +3461,16 @@
     var review = getReviewVocab();
     if (!review.length) return;
     var current = review[Math.min(flashIdx, review.length - 1)];
-    current.known = !current.known;
+    if (current.known && current.learnedAt){
+      /* Đã thuộc và đã tính vào mục tiêu tuần -> bấm nữa là đánh dấu cần ôn lại */
+      current.known = false;
+      delete current.learnedAt;
+    } else {
+      /* Chỉ đánh dấu đã thuộc ở Flashcard mới tính vào mục tiêu tuần của tuần này.
+         Từ đã thuộc từ trước (chưa có learnedAt) bấm ở đây sẽ bắt đầu tính từ hôm nay. */
+      current.known = true;
+      current.learnedAt = STORAGE.todayStr();
+    }
     saveState();
     renderVocabList();
     refreshAll();
