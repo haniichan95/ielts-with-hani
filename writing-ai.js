@@ -7,6 +7,16 @@ window.HANI_WRITING = (function(){
   var MAX_IMAGES_PER_FIELD = 6;
   var deps = null;
   var initialized = false;
+
+  /* Compact Task 2 common-mistakes checklist (paraphrased patterns, grouped by
+     criterion). Injected into the grading prompt for Task 2 only. */
+  var TASK2_COMMON_MISTAKES = [
+    "=== 2B. CHECKLIST LỖI THƯỜNG GẶP TASK 2 (soi bài theo từng nhóm dưới đây; CHỈ báo lỗi thật sự có trong bài kèm trích dẫn gốc, mỗi lỗi ghi đúng 1 lần vào errors với criterion đúng và checklist_item = tên nhóm lỗi ngắn; không bịa lỗi, không đếm trùng một chỗ sai dưới nhiều mục, không tự trừ band ngoài descriptors chính thức ở mục 1) ===",
+    "[TR] Agree/Disagree mà kể quan điểm của người khác thay vì lập trường của mình; Discuss both views mà đoạn bàn view 2 lại quay về nhược điểm của view 1; lạc phạm vi đề (đề hỏi một nhóm/bối cảnh cụ thể, bài nói sang lĩnh vực khác; đề hỏi khó khăn, bài lại khen điểm tích cực); câu While nhượng bộ bị đảo ngược (phần nhượng bộ sau While, ý kiến chính ở vế sau và phải trả lời rõ agree/disagree); câu thân bài chỉ nhắc lại topic sentence, chung chung, không thêm ý cụ thể mới; bài dưới 250 từ; hai cụm nêu ý kiến chồng nhau kiểu 'In my opinion, I am in favour of...' (chỉ cảnh báo văn phong).",
+    "[CC] Không tách đoạn rõ ràng; 'For example' dính sau dấu phẩy thay vì mở câu mới (cảnh báo nhẹ).",
+    "[LR] Collocation dịch từng chữ: pay emphasis -> place/put emphasis on; receive benefits (nghĩa được lợi) -> benefit from; limit sb from -> protect sb from; include (tính năng) khác contain (nội dung bên trong); there appears + danh từ -> there is / there appears to be; solve the situation -> solve a problem / address an issue; relocate habitats -> be displaced from habitats; maintain exercise / keep a diet -> do exercise / eat a healthy diet; bring a good health -> promote good health; pressure to overwork -> put pressure on overworked people; electronics devices -> electronic devices; wild lives -> wild animals / wildlife; the old -> the elderly (ưu tiên văn phong, cảnh báo nhẹ). Kết bài: more benefits than it harms -> more benefits than drawbacks / does more good than harm; enhancement in the economy / standard of communities -> economic benefits / improved standard of living / communities; negative effects on attractions / trend -> have a negative effect on destinations / activity; a lot of, bring back trong kết bài (khẩu ngữ hoặc sai nghĩa).",
+    "[GRA] Nối hai mệnh đề độc lập chỉ bằng dấu phẩy (thêm and/which hoặc tách câu); range from A, B to C -> from A and B to C; thừa đại từ sau chủ ngữ dài (Children who play chess they...); hòa hợp chủ-vị khi chủ ngữ là cụm dài hoặc danh động từ (The quality ... is; Working long hours damages); It would be good if + thì quá khứ; like phải đứng sau danh từ, bỏ 'and etc.', have benefited, the Internet; in recent years đi với hiện tại hoàn thành; thiếu a/an/the trước danh từ đếm được số ít (in a recycling bin, on a cloud server, the Internet environment); equipments -> equipment (không đếm được); basics techniques -> basic techniques; cụm cố định: in my opinion (không from my opinion), benefits to doing, the same ... as, in the home / at home, make a habit of doing, uncertain about doing, on special occasions; concerns about + effects (không dùng affect làm danh từ), thiếu although nối hai vế ở kết bài; so sánh hai mặt ở kết bài bằng in spite of/while bị lủng củng (chỉ cảnh báo nếu thật sự sai logic)."
+  ].join("\n");
   var imageStore = { prompt: [], essay: [] };
 
   function esc(s){
@@ -796,6 +806,7 @@ window.HANI_WRITING = (function(){
       " dưới đây với band mục tiêu của học viên là " + target + ".\n" + mediaNote + personaSection + "\n" +
       "=== 1. BỘ CRITERIA CỐ ĐỊNH (" + task + ") ===\n" + fixedText + "\n\n" +
       "=== 2. NHỮNG PHẦN FEEDBACK CỦA GIÁO VIÊN (BẮT BUỘC KIỂM TRA TỪNG MỤC) ===\n" + teacherText + "\n\n" +
+      (task === "Task 2" ? TASK2_COMMON_MISTAKES + "\n\n" : "") +
       "=== 3. ĐỀ BÀI (TEXT) ===\n" + (prompt || (hasPromptImgs ? "(xem trong ảnh đề bài đính kèm bên dưới)" : "(học viên không dán đề)")) + "\n\n" +
       "=== 4. BÀI VIẾT CỦA HỌC VIÊN (TEXT) ===\n" + (essay || (hasEssayImgs ? "(xem trong ảnh bài làm đính kèm bên dưới)" : "")) + "\n\n" +
       "YÊU CẦU ĐẦU RA:\n" +
@@ -825,6 +836,7 @@ window.HANI_WRITING = (function(){
       '      "correction": "cụm/câu đã sửa",\n' +
       '      "explanation": "giải thích ngắn gọn bằng tiếng Việt",\n' +
       '      "criterion": "TR/TA | CC | LR | GRA",\n' +
+      (task === "Task 2" ? '      "checklist_item": "tên nhóm lỗi thường gặp Task 2 ở mục 2B nếu lỗi thuộc checklist, không thuộc thì để chuỗi rỗng",\n' : "") +
       '      "from_teacher_feedback": true\n' +
       "    }\n" +
       "  ],\n" +
@@ -835,6 +847,7 @@ window.HANI_WRITING = (function(){
       "  ]\n" +
       "}\n" +
       "Lưu ý: Liệt kê tối đa 14 lỗi quan trọng nhất (ưu tiên các lỗi nằm trong phần feedback của giáo viên). " +
+      (task === "Task 2" ? "Lỗi thuộc checklist 2B phải trích nguyên văn chỗ sai vào original, sửa vào correction, giải thích ngắn bằng tiếng Việt; mục ghi 'cảnh báo' chỉ nêu như góp ý văn phong, không tự nó làm tụt band. " : "") +
       "Nếu có mục feedback giáo viên, mảng teacher_feedback_check PHẢI kiểm tra đủ từng mục đó. " +
       "overall_band làm tròn theo quy tắc IELTS (0.5 gần nhất).";
   }
@@ -917,6 +930,7 @@ window.HANI_WRITING = (function(){
       return '<div class="err-item">' +
         (e.criterion ? '<span class="tag">' + esc(e.criterion) + "</span>" : "") +
         (e.from_teacher_feedback ? '<span class="badge bad" style="margin-bottom:6px">Lỗi giáo viên từng nhắc</span>' : "") +
+        (e.checklist_item ? '<span class="badge warn" style="margin-bottom:6px">Lỗi thường gặp Task 2: ' + esc(e.checklist_item) + "</span>" : "") +
         '<div><span class="wrong">' + esc(e.original) + '</span> → <span class="right">' + esc(e.correction) + "</span></div>" +
         '<div class="why">' + esc(e.explanation || "") + "</div></div>";
     }).join("") : '<div class="empty">AI không tìm thấy lỗi đáng kể nào. Tốt lắm!</div>';
